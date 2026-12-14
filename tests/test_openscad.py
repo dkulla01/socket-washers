@@ -23,15 +23,28 @@ PLACE = TextPlacement(6, 10, 1.35, 22.4, 35.6)
 def test_font_folder_in_env(monkeypatch):
     # the font's folder goes first in OPENSCAD_FONT_PATH; folders already there are kept
     monkeypatch.setenv("OPENSCAD_FONT_PATH", "/already/there")
-    font = FontChoice(Path("/some/fonts/Arial Rounded Bold.ttf"), "Arial Rounded MT Bold", "Regular", "system")
+    font = FontChoice(
+        Path("/some/fonts/Arial Rounded Bold.ttf"),
+        "Arial Rounded MT Bold",
+        "Regular",
+        "system",
+    )
     env = font_env(font)
-    assert env["OPENSCAD_FONT_PATH"].split(os.pathsep) == [str(Path("/some/fonts")), "/already/there"]
+    assert env["OPENSCAD_FONT_PATH"].split(os.pathsep) == [
+        str(Path("/some/fonts")),
+        "/already/there",
+    ]
 
 
 def test_args_body():
     font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
     assert washer_args("body", 32.4, 11.2, "22", font, PLACE) == [
-        "-D", 'part="body"', "-D", "width=32.4", "-D", "hole=11.2",
+        "-D",
+        'part="body"',
+        "-D",
+        "width=32.4",
+        "-D",
+        "hole=11.2",
     ]
 
 
@@ -62,7 +75,9 @@ def test_render_washer_shape():
     width = washer_width("3/8", 22, SocketType.STANDARD)  # 32.4
     tw, th = text_extent(font.path, "22", TEXT_SIZE)
     place = place_text(width, tw, th)
-    m = render_washer(exe, backend_args(exe), width, hole_diameter("3/8"), "22", font, place)
+    m = render_washer(
+        exe, backend_args(exe), width, hole_diameter("3/8"), "22", font, place
+    )
 
     body, text = m.body, m.text
     (bx0, by0, bz0), (bx1, by1, bz1) = body.bounds
@@ -115,6 +130,7 @@ def test_unrunnable_openscad_raises_openscad_error(tmp_path):
     with pytest.raises(OpenScadError):
         backend_args(fake)
     from socket_washers.openscad import render_scad
+
     with pytest.raises(OpenScadError):
         render_scad(fake, [], [])
 

@@ -42,9 +42,12 @@ class Walls:
 
 @dataclass(frozen=True)
 class DriveParams:
-    min_width: float  # a socket smaller than this still gets a washer this wide (+ walls)
+    # a socket smaller than this still gets a washer this wide (plus walls)
+    min_width: float
     hole: float  # centre hole diameter
-    walls: dict[SocketType, Walls]  # a socket type missing here has no washers for this drive
+    # wall allowances by socket type; a type missing here has no washers for
+    # this drive
+    walls: dict[SocketType, Walls]
 
 
 # One entry per drive size. Values come from the usage notes in
@@ -55,21 +58,37 @@ class DriveParams:
 DRIVE_TABLE: dict[str, DriveParams] = {
     # small sockets: narrow washers (9 mm min + 2*3 = 15 mm) and the smaller
     # 6.15 mm hole of the 1/4" socket holders
-    "1/4": DriveParams(min_width=9.0, hole=6.15,
-                       walls={SocketType.STANDARD: Walls(small=3.0, large=3.0)}),
+    "1/4": DriveParams(
+        min_width=9.0,
+        hole=6.15,
+        walls={SocketType.STANDARD: Walls(small=3.0, large=3.0)},
+    ),
     # min width 15.875 mm = 5/8"; walls thicken from 22 mm, where sockets switch
     # to a larger body
-    "3/8": DriveParams(min_width=15.875, hole=11.2,
-                       walls={SocketType.STANDARD: Walls(small=4.0, large=5.2),
-                              SocketType.IMPACT: Walls(small=5.2, large=7.2)}),
+    "3/8": DriveParams(
+        min_width=15.875,
+        hole=11.2,
+        walls={
+            SocketType.STANDARD: Walls(small=4.0, large=5.2),
+            SocketType.IMPACT: Walls(small=5.2, large=7.2),
+        },
+    ),
     # identical to 3/8": the published "3/8 and 1/2" sets are one set
-    "1/2": DriveParams(min_width=15.875, hole=11.2,
-                       walls={SocketType.STANDARD: Walls(small=4.0, large=5.2),
-                              SocketType.IMPACT: Walls(small=5.2, large=7.2)}),
+    "1/2": DriveParams(
+        min_width=15.875,
+        hole=11.2,
+        walls={
+            SocketType.STANDARD: Walls(small=4.0, large=5.2),
+            SocketType.IMPACT: Walls(small=5.2, large=7.2),
+        },
+    ),
     # big sockets: 21 mm min + 2*6 = 33 mm; uses the same 11.2 mm hole as the
     # 3/8" and 1/2" holders
-    "3/4": DriveParams(min_width=21.0, hole=11.2,
-                       walls={SocketType.STANDARD: Walls(small=6.0, large=6.0)}),
+    "3/4": DriveParams(
+        min_width=21.0,
+        hole=11.2,
+        walls={SocketType.STANDARD: Walls(small=6.0, large=6.0)},
+    ),
 }
 
 
@@ -77,12 +96,16 @@ def drive_params(drive: str) -> DriveParams:
     try:
         return DRIVE_TABLE[drive]
     except KeyError:
-        raise ValueError(f"unknown drive {drive!r}; choose from {', '.join(DRIVES)}") from None
+        raise ValueError(
+            f"unknown drive {drive!r}; choose from {', '.join(DRIVES)}"
+        ) from None
 
 
 def check_socket_type(drive: str, socket_type: SocketType) -> None:
     if socket_type not in drive_params(drive).walls:
-        raise ValueError(f"{socket_type.value} washers aren't available for {drive}\" drive")
+        raise ValueError(
+            f"{socket_type.value} washers aren't available for {drive}\" drive"
+        )
 
 
 def wall(drive: str, size_mm: float, socket_type: SocketType) -> float:
@@ -92,7 +115,9 @@ def wall(drive: str, size_mm: float, socket_type: SocketType) -> float:
 
 
 def washer_width(drive: str, size_mm: float, socket_type: SocketType) -> float:
-    return max(size_mm, drive_params(drive).min_width) + 2 * wall(drive, size_mm, socket_type)
+    return max(size_mm, drive_params(drive).min_width) + 2 * wall(
+        drive, size_mm, socket_type
+    )
 
 
 def hole_diameter(drive: str) -> float:

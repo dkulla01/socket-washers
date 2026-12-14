@@ -12,6 +12,7 @@ STANDARD, IMPACT = SocketType.STANDARD, SocketType.IMPACT
 # sockets below the drive's minimum width, the first size above it, the
 # last size below 22 mm, the first size at or above 22 mm, and the largest
 # published size.
+# fmt: off
 PUBLISHED = [
     # 1/4" drive (min width 9, wall 3)
     ("1/4", STANDARD, 4,       15.00),  # 4 mm: below min, clamps to 9 + 2*3
@@ -45,26 +46,34 @@ PUBLISHED = [
     ("3/4", STANDARD, 26.9875, 38.99),  # 1 1/16"
     ("3/4", STANDARD, 49.2125, 61.21),  # 1 15/16": largest
 ]
+# fmt: on
+
 # Published washers that are wrong, and the widths we produce instead.
 # The original generator read whole-inch sizes without a slash ("1", "2")
 # as millimetres, so those washers came out at the minimum width.
 # (The 9/32" and 11/32" 3/8" washers are also 0.5 mm off, from a stale run;
 # they aren't listed because the rule already gives the right width.)
+# fmt: off
 FIXED = [
     ("3/8", STANDARD, 25.4, 35.80),  # 1": published 35.00
     ("3/4", STANDARD, 25.4, 37.40),  # 1": published 33.00
     ("3/4", STANDARD, 50.8, 62.80),  # 2": published 33.00
 ]
+# fmt: on
 
 
 @pytest.mark.parametrize("drive,socket_type,size_mm,width", PUBLISHED)
 def test_width_matches_published(drive, socket_type, size_mm, width):
-    assert dims.washer_width(drive, size_mm, socket_type) == pytest.approx(width, abs=0.01)
+    assert dims.washer_width(drive, size_mm, socket_type) == pytest.approx(
+        width, abs=0.01
+    )
 
 
 @pytest.mark.parametrize("drive,socket_type,size_mm,width", FIXED)
 def test_width_fixes_published_defects(drive, socket_type, size_mm, width):
-    assert dims.washer_width(drive, size_mm, socket_type) == pytest.approx(width, abs=0.01)
+    assert dims.washer_width(drive, size_mm, socket_type) == pytest.approx(
+        width, abs=0.01
+    )
 
 
 def test_hole_diameter():

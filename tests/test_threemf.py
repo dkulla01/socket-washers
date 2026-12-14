@@ -1,5 +1,5 @@
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 
 import trimesh
 
@@ -17,11 +17,14 @@ def _box(x):
 def test_roundtrip_objects_and_parts(tmp_path):
     path = tmp_path / "bed.3mf"
     objects = [
-        Object3mf("row 1", [
-            Part("washer 10", _box(0), 1),
-            Part("washer 10 text", _box(2), 2),
-            Part("support", _box(4), 1, SUPPORT_SETTINGS),
-        ]),
+        Object3mf(
+            "row 1",
+            [
+                Part("washer 10", _box(0), 1),
+                Part("washer 10 text", _box(2), 2),
+                Part("support", _box(4), 1, SUPPORT_SETTINGS),
+            ],
+        ),
         Object3mf("row 2", [Part("washer 12", _box(6), 1)]),
     ]
     write_prusa_3mf(path, objects)
@@ -47,12 +50,17 @@ def test_roundtrip_objects_and_parts(tmp_path):
         assert int(vols[-1].get("lastid")) == count - 1
         for a, b in zip(vols, vols[1:]):
             assert int(b.get("firstid")) == int(a.get("lastid")) + 1
-        meta = [{m.get("key"): m.get("value") for m in v.findall("metadata")} for v in vols]
+        meta = [
+            {m.get("key"): m.get("value") for m in v.findall("metadata")} for v in vols
+        ]
         assert [m["name"] for m in meta] == [p.name for p in obj.parts]
         assert [m["extruder"] for m in meta] == [str(p.extruder) for p in obj.parts]
         assert all(m["volume_type"] == "ModelPart" for m in meta)
 
-    support = {m.get("key"): m.get("value") for m in cfg_objs[0].findall("volume")[2].findall("metadata")}
+    support = {
+        m.get("key"): m.get("value")
+        for m in cfg_objs[0].findall("volume")[2].findall("metadata")
+    }
     assert support["perimeters"] == "1"
     assert support["bottom_solid_layers"] == "1"
     assert support["top_solid_layers"] == "2"

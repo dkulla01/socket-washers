@@ -96,7 +96,8 @@ def fill_rows(washers: list[Washer], bed_width: float) -> list[Row]:
     for i, w in enumerate(washers, start=1):
         if w.width > usable:
             raise ValueError(
-                f"washer {i} is {w.width:.1f} mm wide but only {usable:.1f} mm of bed width is usable"
+                f"washer {i} is {w.width:.1f} mm wide but only {usable:.1f} mm "
+                "of bed width is usable"
             )
         if groups and _row([*groups[-1], w]).x1 - BED_MARGIN <= usable:
             groups[-1].append(w)
@@ -113,14 +114,20 @@ def split_rows(washers: list[Washer], per_row: int) -> list[Row]:
 def _check_row_fits(row: Row, bed_width: float) -> None:
     length, usable = row.x1 - row.x0, _usable_width(bed_width)
     if length > usable:
-        raise ValueError(f"a row is {length:.1f} mm long; only {usable:.1f} mm of bed width is usable")
+        raise ValueError(
+            f"a row is {length:.1f} mm long; "
+            f"only {usable:.1f} mm of bed width is usable"
+        )
 
 
 def _lines(bed_length: float) -> Iterator[tuple[bool, Line]]:
     """Empty lines front to back, each with whether it starts a new bed."""
     usable = bed_length - 2 * BED_MARGIN
     if WASHER_DEPTH > usable:
-        raise ValueError(f"a row needs {WASHER_DEPTH} mm of bed length; only {usable:.1f} mm is usable")
+        raise ValueError(
+            f"a row needs {WASHER_DEPTH} mm of bed length; "
+            f"only {usable:.1f} mm is usable"
+        )
     per_bed = int((usable + ROW_GAP) // (WASHER_DEPTH + ROW_GAP))
     k = 0
     while True:
@@ -147,7 +154,9 @@ def stack_rows(rows: list[Row], bed_width: float, bed_length: float) -> list[Bed
     return beds
 
 
-def stack_rows_side_by_side(rows: list[Row], bed_width: float, bed_length: float) -> list[Bed]:
+def stack_rows_side_by_side(
+    rows: list[Row], bed_width: float, bed_length: float
+) -> list[Bed]:
     """Like stack_rows, but short rows share a line, left to right, ROW_GAP apart."""
     lines = _lines(bed_length)
     beds: list[Bed] = []

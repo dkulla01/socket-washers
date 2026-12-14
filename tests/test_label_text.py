@@ -2,7 +2,8 @@ import pytest
 
 from socket_washers.label_text import TEXT_SIZE, place_text
 
-# Text measured at TEXT_SIZE (8) as 10.7 mm wide x 5.7 mm tall (about "13" in a bold font).
+# Text measured at TEXT_SIZE (8) as 10.7 mm wide x 5.7 mm tall
+# (about "13" in a bold font).
 W, H = 10.7, 5.7
 
 

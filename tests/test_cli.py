@@ -26,7 +26,9 @@ def stub(monkeypatch):
         written[Path(path).name] = objects
         real_write(path, objects)
 
-    monkeypatch.setattr(openscad, "find_openscad", lambda explicit: Path("/fake/openscad"))
+    monkeypatch.setattr(
+        openscad, "find_openscad", lambda explicit: Path("/fake/openscad")
+    )
     monkeypatch.setattr(openscad, "backend_args", lambda exe: [])
     monkeypatch.setattr(openscad, "render_washer", render)
     monkeypatch.setattr(cli, "write_prusa_3mf", write)
@@ -76,7 +78,10 @@ def test_parts_and_filaments(tmp_path, stub):
     run(tmp_path, "--metric", "10", "--body-filament", "3", "--text-filament", "5")
     (objects,) = written.values()
     assert [(p.name, p.extruder) for p in objects[0].parts] == [
-        ("washer 10", 3), ("washer 10 text", 5), ("support", 3)]
+        ("washer 10", 3),
+        ("washer 10 text", 5),
+        ("support", 3),
+    ]
     assert objects[0].parts[2].settings["perimeters"] == "1"
 
 
@@ -96,7 +101,9 @@ def test_bed_split_filenames(tmp_path, stub):
     # 4 rows of 9 fit one bed, so 40 washers need two
     assert run(tmp_path, "--metric", *["10"] * 40) == 0
     assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "metric-3-8-drive-bed1.3mf", "metric-3-8-drive-bed2.3mf"]
+        "metric-3-8-drive-bed1.3mf",
+        "metric-3-8-drive-bed2.3mf",
+    ]
 
 
 def test_impact_filename(tmp_path, stub):

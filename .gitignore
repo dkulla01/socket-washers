@@ -6,3 +6,10 @@ out/
 fonts/*
 !fonts/README.md
 from_printables/examples/
+
+# Shared VS Code settings are committed; anything else in .vscode/ stays
+# ignored. The first line undoes a global ignore of .vscode, if there is one.
+!.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

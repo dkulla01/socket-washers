@@ -20,7 +20,8 @@ import trimesh
 SUPPORT_SETTINGS = {
     "perimeters": "1",  # one wall: easy to snap and peel away
     "bottom_solid_layers": "1",  # it just has to stick to the bed
-    "top_solid_layers": "2",  # a closed, flat top for the plate's first layer to land on
+    # a closed, flat top for the plate's first layer to land on
+    "top_solid_layers": "2",
 }
 
 
@@ -41,8 +42,10 @@ class Object3mf:
 _CONTENT_TYPES = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
-    ' <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
-    ' <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n'
+    ' <Default Extension="rels" '
+    'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+    ' <Default Extension="model" '
+    'ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n'
     ' <Default Extension="config" ContentType="text/xml"/>\n'
     "</Types>\n"
 )
@@ -56,7 +59,8 @@ _RELS = (
 
 
 def _meta(kind: str, key: str, value: object) -> str:
-    return f"<metadata type={quoteattr(kind)} key={quoteattr(key)} value={quoteattr(str(value))}/>"
+    attrs = f"type={quoteattr(kind)} key={quoteattr(key)} value={quoteattr(str(value))}"
+    return f"<metadata {attrs}/>"
 
 
 def write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None:
@@ -66,8 +70,14 @@ def write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None:
         v_off = t_off = 0
         for part in obj.parts:
             m = part.mesh
-            verts.extend(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in m.vertices)
-            tris.extend(f'<triangle v1="{a + v_off}" v2="{b + v_off}" v3="{c + v_off}"/>' for a, b, c in m.faces)
+            verts.extend(
+                f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>'
+                for x, y, z in m.vertices
+            )
+            tris.extend(
+                f'<triangle v1="{a + v_off}" v2="{b + v_off}" v3="{c + v_off}"/>'
+                for a, b, c in m.faces
+            )
             meta = [
                 _meta("volume", "name", part.name),
                 _meta("volume", "volume_type", "ModelPart"),
@@ -105,7 +115,11 @@ def write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None:
         " <build>\n" + "".join(build_items) + " </build>\n"
         "</model>\n"
     )
-    config = '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + "".join(config_objs) + "</config>\n"
+    config = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'
+        + "".join(config_objs)
+        + "</config>\n"
+    )
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", _CONTENT_TYPES)
         zf.writestr("_rels/.rels", _RELS)

@@ -1,0 +1,15 @@
+{
+  // Shared project settings: Ruff formats and lints, using [tool.ruff] in
+  // pyproject.toml. Personal settings belong in your user settings instead.
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports.ruff": "explicit"
+    }
+  },
+  // Ruff replaces flake8 here; flake8 can't read pyproject.toml and would
+  // report against its own defaults (79-character lines)
+  "flake8.enabled": false,
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
+}

@@ -68,7 +68,9 @@ def find_openscad(explicit: Path | None) -> Path:
     raise OpenScadError(f"OpenSCAD not found; {INSTALL_HINT}")
 
 
-def _run(cmd: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run(
+    cmd: list[str], env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(cmd, capture_output=True, text=True, env=env)
     except OSError as e:
@@ -103,7 +105,11 @@ def washer_args(
 
     Values are OpenSCAD expressions, so strings are quoted and escaped.
     """
-    values: dict[str, object] = {"part": _scad_string(part), "width": width, "hole": hole}
+    values: dict[str, object] = {
+        "part": _scad_string(part),
+        "width": width,
+        "hole": hole,
+    }
     if part == "text":
         values |= {
             "label_text": _scad_string(text),
@@ -122,18 +128,33 @@ def font_env(font: FontChoice) -> dict[str, str]:
     """The environment for OpenSCAD, with the font's folder added to the folders
     it searches for fonts (OPENSCAD_FONT_PATH), so the font needn't be installed."""
     env = dict(os.environ)
-    folders = [str(font.path.parent), *filter(None, env.get("OPENSCAD_FONT_PATH", "").split(os.pathsep))]
+    folders = [
+        str(font.path.parent),
+        *filter(None, env.get("OPENSCAD_FONT_PATH", "").split(os.pathsep)),
+    ]
     env["OPENSCAD_FONT_PATH"] = os.pathsep.join(folders)
     return env
 
 
 def render_scad(
-    openscad: Path, backend: list[str], args: list[str], env: dict[str, str] | None = None
+    openscad: Path,
+    backend: list[str],
+    args: list[str],
+    env: dict[str, str] | None = None,
 ) -> trimesh.Trimesh:
     """Render washer.scad with these arguments, reading the mesh from OpenSCAD's
     stdout. ASCII STL rather than binary: on Windows, stdout may turn "\n" into
     "\r\n", which would corrupt binary STL but not ASCII."""
-    cmd = [str(openscad), *backend, *args, "--export-format", "asciistl", "-o", "-", str(WASHER_SCAD)]
+    cmd = [
+        str(openscad),
+        *backend,
+        *args,
+        "--export-format",
+        "asciistl",
+        "-o",
+        "-",
+        str(WASHER_SCAD),
+    ]
     out = _run(cmd, env)
     if out.returncode != 0 or not out.stdout.strip():
         raise OpenScadError(f"OpenSCAD failed:\n{out.stderr.strip()}")
@@ -159,22 +180,33 @@ def render_washer(
     place: TextPlacement,
 ) -> WasherMesh:
     def part(p: Literal["body", "text"]) -> trimesh.Trimesh:
-        return render_scad(openscad, backend, washer_args(p, width, hole, text, font, place), font_env(font))
+        return render_scad(
+            openscad,
+            backend,
+            washer_args(p, width, hole, text, font, place),
+            font_env(font),
+        )
 
     text_mesh = part("text")
     _check_font_used(text_mesh, text, font, place)
     return WasherMesh(part("body"), text_mesh)
 
 
-def _check_font_used(text_mesh: trimesh.Trimesh, text: str, font: FontChoice, place: TextPlacement) -> None:
+def _check_font_used(
+    text_mesh: trimesh.Trimesh, text: str, font: FontChoice, place: TextPlacement
+) -> None:
     """Compare text 1's rendered size with the font's own metrics."""
     v = text_mesh.vertices
     first = v[v[:, 1] < (place.y1 + place.y2) / 2]  # text 1 is the one near y = 0
     got_w, got_h = np.ptp(first[:, 0]), np.ptp(first[:, 1])
     want_w, want_h = text_extent(font.path, text, place.size)
-    if abs(got_w - want_w) > FONT_CHECK_TOLERANCE * want_w or abs(got_h - want_h) > FONT_CHECK_TOLERANCE * want_h:
+    if (
+        abs(got_w - want_w) > FONT_CHECK_TOLERANCE * want_w
+        or abs(got_h - want_h) > FONT_CHECK_TOLERANCE * want_h
+    ):
         raise OpenScadError(
-            f"OpenSCAD didn't draw the label text in {openscad_font_name(font)!r} from {font.path} "
+            f"OpenSCAD didn't draw the label text in {openscad_font_name(font)!r} "
+            f"from {font.path} "
             "(it substitutes another font when the name doesn't match); "
             "check the font's family and style names"
         )

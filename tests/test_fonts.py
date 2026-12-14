@@ -6,8 +6,12 @@ from pathlib import Path
 import pytest
 
 from conftest import needs_openscad
-from socket_washers import fonts
-from socket_washers.fonts import BUNDLED_FONT, find_font, openscad_font_name, text_extent
+from socket_washers.fonts import (
+    BUNDLED_FONT,
+    find_font,
+    openscad_font_name,
+    text_extent,
+)
 
 
 def test_explicit_font_wins(tmp_path):
@@ -33,7 +37,9 @@ def test_project_folder_before_system(tmp_path):
 def test_system_before_bundled(tmp_path):
     system = tmp_path / "System.ttf"
     shutil.copy(BUNDLED_FONT, system)
-    choice = find_font(None, tmp_path / "missing", system_candidates=[tmp_path / "absent.ttf", system])
+    choice = find_font(
+        None, tmp_path / "missing", system_candidates=[tmp_path / "absent.ttf", system]
+    )
     assert choice.source == "system"
     assert choice.path == system
 
@@ -54,18 +60,29 @@ def test_text_extent_scales_linearly():
     assert w6 > h6 > 0
 
 
-def _openscad_text_bbox(font_path: Path, text: str, size: float, tmp_path: Path) -> tuple[float, float]:
+def _openscad_text_bbox(
+    font_path: Path, text: str, size: float, tmp_path: Path
+) -> tuple[float, float]:
     from socket_washers.openscad import find_openscad
 
     choice = find_font(font_path, tmp_path, system_candidates=[])
     scad = tmp_path / "t.scad"
     scad.write_text(
-        f'use <{font_path.as_posix()}>\n'
+        f"use <{font_path.as_posix()}>\n"
         f'text("{text}", size={size}, font="{openscad_font_name(choice)}");\n'
     )
     svg = tmp_path / "t.svg"
-    subprocess.run([str(find_openscad(None)), "-o", str(svg), str(scad)], check=True, capture_output=True)
-    nums = [float(n) for n in re.findall(r"-?\d+\.?\d*", " ".join(re.findall(r'd="([^"]*)"', svg.read_text())))]
+    subprocess.run(
+        [str(find_openscad(None)), "-o", str(svg), str(scad)],
+        check=True,
+        capture_output=True,
+    )
+    nums = [
+        float(n)
+        for n in re.findall(
+            r"-?\d+\.?\d*", " ".join(re.findall(r'd="([^"]*)"', svg.read_text()))
+        )
+    ]
     xs, ys = nums[0::2], nums[1::2]
     return max(xs) - min(xs), max(ys) - min(ys)
 

@@ -16,7 +16,10 @@ MM_PER_INCH = 25.4
 
 _METRIC = re.compile(r"\d+(\.\d+)?")
 # WHOLE, NUM/DEN, or WHOLE NUM/DEN with one dash or space between the parts.
-_SAE = re.compile(r"(?:(?P<whole>\d+)(?:[- ](?P<num1>\d+)/(?P<den1>\d+))?|(?P<num2>\d+)/(?P<den2>\d+))")
+_SAE = re.compile(
+    r"(?:(?P<whole>\d+)(?:[- ](?P<num1>\d+)/(?P<den1>\d+))?"  # WHOLE, or WHOLE NUM/DEN
+    r"|(?P<num2>\d+)/(?P<den2>\d+))"  # or NUM/DEN
+)
 
 
 @dataclass(frozen=True)

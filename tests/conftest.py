@@ -14,4 +14,6 @@ def _openscad_available() -> bool:
 
 
 # Marks tests that need a real OpenSCAD install; they're skipped without one.
-needs_openscad = pytest.mark.skipif(not _openscad_available(), reason="OpenSCAD not found")
+needs_openscad = pytest.mark.skipif(
+    not _openscad_available(), reason="OpenSCAD not found"
+)

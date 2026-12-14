@@ -56,7 +56,8 @@ def find_font(
     project_fonts_dir: Path,
     system_candidates: Sequence[Path] = SYSTEM_FONTS,
 ) -> FontChoice:
-    """First match wins: --font, the project's fonts/ folder, the system, the bundled font."""
+    """First match wins: --font, the project's fonts/ folder, the system, then the
+    bundled font."""
     if explicit is not None:
         if not explicit.is_file():
             raise FileNotFoundError(f"font not found: {explicit}")
