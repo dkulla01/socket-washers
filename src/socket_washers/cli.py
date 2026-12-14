@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from socket_washers import dims, openscad
+from socket_washers.dims import SocketType
 from socket_washers.fonts import find_font, text_extent
 from socket_washers.labels import LABEL_SIZE, place_labels
 from socket_washers.layout import (
@@ -60,7 +61,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="print N rows (default 5) with support bars from the hole diameter to the "
                       "widest that fits; each washer is labelled with its row's bar width")
     p.add_argument("--drive", choices=dims.DRIVES, default="3/8", help="drive size (default 3/8)")
-    p.add_argument("--impact", action="store_true", help="wider washers for impact sockets (3/8 and 1/2 only)")
+    p.add_argument("--impact", dest="socket_type", action="store_const", const=SocketType.IMPACT,
+                   default=SocketType.STANDARD, help="wider washers for impact sockets (3/8 and 1/2 only)")
     p.add_argument("--print-bed-width", type=float, default=250.0, metavar="MM")
     p.add_argument("--print-bed-length", type=float, default=210.0, metavar="MM")
     p.add_argument("--support-width", type=float, metavar="MM",
@@ -81,7 +83,7 @@ def _labels(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[
     """The washers to make, and (support test only) how they group into rows."""
     hole = dims.hole_diameter(args.drive)
     if args.support_test is not None:
-        width = dims.washer_width(args.drive, 0, args.impact)
+        width = dims.washer_width(args.drive, 0, args.socket_type)
         jobs: list[Label] = []
         groups = []
         for w in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test):
@@ -97,8 +99,8 @@ def _labels(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[
     except ValueError as e:
         parser.error(str(e))
     return [
-        Label(s.label, dims.washer_width(args.drive, s.mm, args.impact),
-            dims.socket_od(args.drive, s.mm, args.impact), support)
+        Label(s.label, dims.washer_width(args.drive, s.mm, args.socket_type),
+            dims.socket_od(args.drive, s.mm, args.socket_type), support)
         for s in sizes
     ], None
 
@@ -107,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        dims.check_impact(args.drive, args.impact)
+        dims.check_socket_type(args.drive, args.socket_type)
         check_support_gap(args.support_gap)
     except ValueError as e:
         parser.error(str(e))
@@ -153,7 +155,8 @@ def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | 
         meshes = dict(zip(keys, pool.map(render, keys)))
 
     args.output.mkdir(parents=True, exist_ok=True)
-    impact = "-impact" if args.impact else ""
+    # file-name suffix: none for standard sockets, "-impact" for impact
+    socket = "" if args.socket_type is SocketType.STANDARD else f"-{args.socket_type.value}"
     drive = args.drive.replace("/", "-")
     for n, bed in enumerate(beds, start=1):
         objects = []
@@ -173,9 +176,9 @@ def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | 
             objects.append(Object3mf(f"row {k}", parts))
         if groups is None:
             system = "metric" if args.metric else "sae"
-            name = f"{system}-{drive}-drive{impact}-bed{n}.3mf"
+            name = f"{system}-{drive}-drive{socket}-bed{n}.3mf"
         else:
-            name = f"support-test-{drive}-drive{impact}.3mf"
+            name = f"support-test-{drive}-drive{socket}.3mf"
         path = args.output / name
         write_prusa_3mf(path, objects)
         print(f"wrote {path} ({len(bed.rows)} rows, {sum(len(r.indices) for r in bed.rows)} washers)")

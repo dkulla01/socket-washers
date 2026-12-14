@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from conftest import needs_openscad
-from socket_washers.dims import washer_width, hole_diameter, socket_od
+from socket_washers.dims import SocketType, hole_diameter, socket_od, washer_width
 from socket_washers.fonts import BUNDLED_FONT, FontChoice, find_font, text_extent
 from socket_washers.labels import LABEL_SIZE, LabelPlacement, place_labels
 from socket_washers.openscad import (
@@ -48,9 +48,9 @@ def _section_area(mesh, z):
 def test_render_washer_shape():
     exe = find_openscad(None)
     font = find_font(BUNDLED_FONT, Path("."), system_candidates=[])
-    width = washer_width("3/8", 22, False)  # 32.4
+    width = washer_width("3/8", 22, SocketType.STANDARD)  # 32.4
     tw, th = text_extent(font.path, "22", LABEL_SIZE)
-    place = place_labels(width, tw, th, socket_od("3/8", 22, False))
+    place = place_labels(width, tw, th, socket_od("3/8", 22, SocketType.STANDARD))
     m = render_washer(exe, backend_args(exe), width, hole_diameter("3/8"), "22", font, place)
 
     body, text = m.body, m.text
