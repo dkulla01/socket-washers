@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import io
+import os
 import shutil
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -67,9 +68,9 @@ def find_openscad(explicit: Path | None) -> Path:
     raise OpenScadError(f"OpenSCAD not found; {INSTALL_HINT}")
 
 
-def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+def _run(cmd: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True)
+        return subprocess.run(cmd, capture_output=True, text=True, env=env)
     except OSError as e:
         raise OpenScadError(f"couldn't run OpenSCAD ({cmd[0]}): {e}") from None
 
@@ -89,7 +90,7 @@ def _scad_string(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def washer_scad_source(
+def washer_args(
     part: Literal["body", "text"],
     width: float,
     hole: float,
@@ -97,27 +98,46 @@ def washer_scad_source(
     font: FontChoice,
     place: TextPlacement,
     text_height: float = TEXT_HEIGHT,
-) -> str:
-    lines = [f"use <{WASHER_SCAD.as_posix()}>"]
-    if part == "body":
-        lines.append(f"washer_body({width}, {hole});")
-    else:
-        lines.insert(0, f"use <{font.path.as_posix()}>")
-        lines.append(
-            f"washer_text({_scad_string(text)}, {_scad_string(openscad_font_name(font))}, "
-            f"{place.size}, {place.x1}, {place.y1}, {place.x2}, {place.y2}, {text_height});"
-        )
-    return "\n".join(lines) + "\n"
+) -> list[str]:
+    """`-D name=value` arguments that make washer.scad render one part.
+
+    Values are OpenSCAD expressions, so strings are quoted and escaped.
+    """
+    values: dict[str, object] = {"part": _scad_string(part), "width": width, "hole": hole}
+    if part == "text":
+        values |= {
+            "label_text": _scad_string(text),
+            "font": _scad_string(openscad_font_name(font)),
+            "text_size": place.size,
+            "x1": place.x1,
+            "y1": place.y1,
+            "x2": place.x2,
+            "y2": place.y2,
+            "text_height": text_height,
+        }
+    return [arg for name, value in values.items() for arg in ("-D", f"{name}={value}")]
 
 
-def render_scad(openscad: Path, backend: list[str], source: str) -> trimesh.Trimesh:
-    with tempfile.TemporaryDirectory() as tmp:
-        scad, stl = Path(tmp) / "part.scad", Path(tmp) / "part.stl"
-        scad.write_text(source, encoding="utf-8")
-        out = _run([str(openscad), *backend, "-o", str(stl), str(scad)])
-        if out.returncode != 0 or not stl.is_file():
-            raise OpenScadError(f"OpenSCAD failed:\n{out.stderr.strip()}")
-        mesh = trimesh.load(stl, force="mesh")
+def font_env(font: FontChoice) -> dict[str, str]:
+    """The environment for OpenSCAD, with the font's folder added to the folders
+    it searches for fonts (OPENSCAD_FONT_PATH), so the font needn't be installed."""
+    env = dict(os.environ)
+    folders = [str(font.path.parent), *filter(None, env.get("OPENSCAD_FONT_PATH", "").split(os.pathsep))]
+    env["OPENSCAD_FONT_PATH"] = os.pathsep.join(folders)
+    return env
+
+
+def render_scad(
+    openscad: Path, backend: list[str], args: list[str], env: dict[str, str] | None = None
+) -> trimesh.Trimesh:
+    """Render washer.scad with these arguments, reading the mesh from OpenSCAD's
+    stdout. ASCII STL rather than binary: on Windows, stdout may turn "\n" into
+    "\r\n", which would corrupt binary STL but not ASCII."""
+    cmd = [str(openscad), *backend, *args, "--export-format", "asciistl", "-o", "-", str(WASHER_SCAD)]
+    out = _run(cmd, env)
+    if out.returncode != 0 or not out.stdout.strip():
+        raise OpenScadError(f"OpenSCAD failed:\n{out.stderr.strip()}")
+    mesh = trimesh.load(io.BytesIO(out.stdout.encode()), file_type="stl", force="mesh")
     if mesh.is_empty:
         raise OpenScadError(f"OpenSCAD produced an empty mesh:\n{out.stderr.strip()}")
     return mesh
@@ -139,7 +159,7 @@ def render_washer(
     place: TextPlacement,
 ) -> WasherMesh:
     def part(p: Literal["body", "text"]) -> trimesh.Trimesh:
-        return render_scad(openscad, backend, washer_scad_source(p, width, hole, text, font, place))
+        return render_scad(openscad, backend, washer_args(p, width, hole, text, font, place), font_env(font))
 
     text_mesh = part("text")
     _check_font_used(text_mesh, text, font, place)

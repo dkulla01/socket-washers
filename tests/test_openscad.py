@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -11,24 +12,34 @@ from socket_washers.openscad import (
     OpenScadError,
     backend_args,
     find_openscad,
+    font_env,
     render_washer,
-    washer_scad_source,
+    washer_args,
 )
 
 PLACE = TextPlacement(6, 10, 1.35, 22.4, 35.6)
 
 
-def test_source_uses_posix_paths():
-    font = FontChoice(Path("C:/Program Files/My Fonts/Arial Rounded Bold.ttf"), "Arial Rounded MT Bold", "Regular", "system")
-    src = washer_scad_source("text", 32.4, 11.2, "22", font, PLACE)
-    assert "use <C:/Program Files/My Fonts/Arial Rounded Bold.ttf>" in src
-    assert "\\" not in src
+def test_font_folder_in_env(monkeypatch):
+    # the font's folder goes first in OPENSCAD_FONT_PATH; folders already there are kept
+    monkeypatch.setenv("OPENSCAD_FONT_PATH", "/already/there")
+    font = FontChoice(Path("/some/fonts/Arial Rounded Bold.ttf"), "Arial Rounded MT Bold", "Regular", "system")
+    env = font_env(font)
+    assert env["OPENSCAD_FONT_PATH"].split(os.pathsep) == [str(Path("/some/fonts")), "/already/there"]
 
 
-def test_source_escapes_text():
+def test_args_body():
     font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
-    src = washer_scad_source("text", 32.4, 11.2, 'a"b', font, PLACE)
-    assert '"a\\"b"' in src
+    assert washer_args("body", 32.4, 11.2, "22", font, PLACE) == [
+        "-D", 'part="body"', "-D", "width=32.4", "-D", "hole=11.2",
+    ]
+
+
+def test_args_escape_text():
+    font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
+    args = washer_args("text", 32.4, 11.2, 'a"b\\c', font, PLACE)
+    assert 'label_text="a\\"b\\\\c"' in args
+    assert 'font="Rounded Mplus 1c:style=Bold"' in args
 
 
 def test_find_openscad_explicit_missing_raises(tmp_path):
@@ -105,7 +116,7 @@ def test_unrunnable_openscad_raises_openscad_error(tmp_path):
         backend_args(fake)
     from socket_washers.openscad import render_scad
     with pytest.raises(OpenScadError):
-        render_scad(fake, [], "cube(1);")
+        render_scad(fake, [], [])
 
 
 @needs_openscad

@@ -75,3 +75,20 @@ module washer_text(label_text, font, size, x1, y1, x2, y2, text_height) {
             text(label_text, size = size, font = font, halign = "center", valign = "center");
     }
 }
+
+// Command-line entry point: openscad.py renders one part by setting these with
+// -D, e.g. openscad -D 'part="body"' -D width=32.4 -D hole=11.2 -o body.stl washer.scad
+// The defaults render a plain 3/8" washer body. `use <washer.scad>` skips all of this.
+part = "body";       // "body" or "text"
+width = 23.88;       // washer width
+hole = 11.2;         // centre hole diameter
+label_text = "10";   // text printed on the washer
+font = "";           // OpenSCAD font name, e.g. "Arial Rounded MT Bold:style=Regular"
+text_size = 6;       // OpenSCAD text size
+x1 = 0; y1 = 0;      // centre of text 1
+x2 = 0; y2 = 0;      // centre of text 2 (rotated 180 degrees)
+text_height = 0.4;   // how far the text is raised
+
+if (part == "body") washer_body(width, hole);
+else if (part == "text") washer_text(label_text, font, text_size, x1, y1, x2, y2, text_height);
+else assert(false, str("part must be \"body\" or \"text\", not ", part));
