@@ -33,8 +33,8 @@ SUPPORT_TEST_WASHERS = 3
 
 
 @dataclass(frozen=True)
-class Job:
-    label: str
+class Label:
+    text: str
     width: float
     socket_od: float | None  # None: no socket to keep the labels clear of
     support_width: float
@@ -77,16 +77,16 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _jobs(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[list[Job], list[list[int]] | None]:
+def _labels(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[list[Label], list[list[int]] | None]:
     """The washers to make, and (support test only) how they group into rows."""
     hole = dims.hole_diameter(args.drive)
     if args.support_test is not None:
         width = dims.washer_width(args.drive, 0, args.impact)
-        jobs: list[Job] = []
+        jobs: list[Label] = []
         groups = []
         for w in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test):
             groups.append(list(range(len(jobs), len(jobs) + SUPPORT_TEST_WASHERS)))
-            jobs += [Job(f"{w:.1f}", width, None, float(w))] * SUPPORT_TEST_WASHERS
+            jobs += [Label(f"{w:.1f}", width, None, float(w))] * SUPPORT_TEST_WASHERS
         return jobs, groups
 
     support = args.support_width if args.support_width is not None else default_support_width(hole)
@@ -97,7 +97,7 @@ def _jobs(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[li
     except ValueError as e:
         parser.error(str(e))
     return [
-        Job(s.label, dims.washer_width(args.drive, s.mm, args.impact),
+        Label(s.label, dims.washer_width(args.drive, s.mm, args.impact),
             dims.socket_od(args.drive, s.mm, args.impact), support)
         for s in sizes
     ], None
@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(e))
     if args.purge_width < 0:
         parser.error("--purge-width can't be negative")
-    jobs, groups = _jobs(args, parser)
+    jobs, groups = _labels(args, parser)
     try:
         return _run(args, jobs, groups)
     except (openscad.OpenScadError, ValueError, OSError) as e:
@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
-def _run(args: argparse.Namespace, jobs: list[Job], groups: list[list[int]] | None) -> int:
+def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | None) -> int:
     font = find_font(args.font, Path.cwd() / "fonts")
     print(f"font: {font.family} {font.style} ({font.source}: {font.path})")
     exe = openscad.find_openscad(args.openscad)
@@ -142,7 +142,7 @@ def _run(args: argparse.Namespace, jobs: list[Job], groups: list[list[int]] | No
             beds = beds[:1]
 
     # Render each distinct washer once, in parallel.
-    keys = list(dict.fromkeys((j.label, j.width, j.socket_od) for j in jobs))
+    keys = list(dict.fromkeys((j.text, j.width, j.socket_od) for j in jobs))
 
     def render(key):
         label, width, od = key
@@ -161,13 +161,13 @@ def _run(args: argparse.Namespace, jobs: list[Job], groups: list[list[int]] | No
             parts = []
             for i, idx in enumerate(row.indices):
                 job = jobs[idx]
-                mesh = meshes[(job.label, job.width, job.socket_od)]
+                mesh = meshes[(job.text, job.width, job.socket_od)]
                 dx, dy = washer_offset(row, i)
                 body, text = mesh.body.copy(), mesh.text.copy()
                 body.apply_translation([dx, dy, 0])
                 text.apply_translation([dx, dy, 0])
-                parts.append(Part(f"washer {job.label}", body, args.body_filament))
-                parts.append(Part(f"washer {job.label} text", text, args.text_filament))
+                parts.append(Part(f"washer {job.text}", body, args.body_filament))
+                parts.append(Part(f"washer {job.text} text", text, args.text_filament))
             bar = support_bar(row, jobs[row.indices[0]].support_width, args.support_gap)
             parts.append(Part("support", bar, args.body_filament, SUPPORT_SETTINGS))
             objects.append(Object3mf(f"row {k}", parts))
