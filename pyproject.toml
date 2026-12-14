@@ -18,6 +18,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "lxml>=6.2.1",
     "networkx>=3.7",
     "pytest>=9.2.0",
     "rtree>=1.4.1",
