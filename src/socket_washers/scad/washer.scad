@@ -7,13 +7,13 @@
 //   hole:   centred at (width/2, 18.475)
 //   text:   z 4..4.4, on top of the plate (a separate part)
 
-// Round-Anything (MIT, polyround-LICENSE.txt): polyRoundExtrude builds an
+// Round-Anything (MIT; see vendor/round-anything/): polyRoundExtrude builds an
 // extrusion with rounded top and bottom edges as a single polyhedron.
-use <polyround.scad>
+use <vendor/round-anything/polyround.scad>
 
 PLATE_DEPTH = 36.95;
 RAIL = 2;        // rail width
-PLATE = 2;       // plate thickness; the plate sits on top of the rails
+PLATE_THICKNESS = 2;  // the plate sits on top of the rails
 TOP = 4;         // z of the top surface
 SKIRT_W = 5;     // built-in brim, inboard of each rail
 SKIRT_H = 0.2;   // one layer
@@ -43,13 +43,13 @@ module washer_body(width, hole) {
         union() {
             // the plate spans the rails' footprint too, so its rounded top
             // edges run along the outside of the rails and across both ends
-            translate([0, 0, PLATE])
+            translate([0, 0, PLATE_THICKNESS])
                 polyRoundExtrude(rect_points(0, -RAIL, width, PLATE_DEPTH + RAIL),
-                                 PLATE, r1 = TOP_R, r2 = 0, fn = TOP_FN);
+                                 PLATE_THICKNESS, r1 = TOP_R, r2 = 0, fn = TOP_FN);
             // each rail is rounded on all four bottom edges
             for (y0 = [-RAIL, PLATE_DEPTH])
                 polyRoundExtrude(rect_points(0, y0, width, y0 + RAIL),
-                                 PLATE + RAIL_FUSE, r1 = 0, r2 = RAIL_R, fn = RAIL_FN);
+                                 PLATE_THICKNESS + RAIL_FUSE, r1 = 0, r2 = RAIL_R, fn = RAIL_FN);
         }
         // The hole is cut after the plate is built, as in the original, so its
         // walls stay straight. $fn = 96 makes it a smooth circle (the

@@ -114,8 +114,8 @@ Some files keep their own authors' terms:
 - `from_printables/` is the original generator and its libraries, kept
   unchanged for reference (CC BY-NC-SA 4.0, AutoCode3D; the fillet libraries
   are by Kevin Gravier).
-- `src/socket_washers/scad/polyround.scad` is an unchanged copy of
+- `src/socket_washers/scad/vendor/round-anything/` is an unchanged copy of
   Round-Anything's `polyround.scad` (commit `061fef7`), under the MIT License
-  (`src/socket_washers/scad/polyround-LICENSE.txt`).
+  (`LICENSE` in the same folder).
 - `src/socket_washers/fonts/MPLUSRounded1c-Bold.ttf` is under the SIL Open Font
   License 1.1 (`src/socket_washers/fonts/OFL.txt`).
