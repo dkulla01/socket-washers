@@ -90,6 +90,32 @@ It reads fonts from `fonts/`.
 
 ## Credits
 
-- Washer design and the original generator: AutoCode3D, Printables model 680228.
-- `fillets2d.scad` / `fillets3d.scad`: Kevin Gravier (mrkmg), after Oskar Linde's scad-utils.
+- Washer design and the original generator: AutoCode3D,
+  [TrackTwist socket holder organizer, Printables model 680228](https://www.printables.com/model/680228),
+  licensed CC BY-NC-SA 4.0. This project adapts that design: raised two-colour
+  labels instead of engraved ones, a different font, built-in skirts, shared
+  support bars, smaller rail-bottom rounding, and corrected widths for
+  whole-inch SAE sizes.
+- `fillets2d.scad` / `fillets3d.scad`: Kevin Gravier
+  ([mrkmg on Thingiverse](https://www.thingiverse.com/mrkmg/about)), after
+  Oskar Linde's [scad-utils](https://github.com/OskarLinde/scad-utils).
 - M PLUS Rounded 1c: The M+ FONTS Project Authors, SIL Open Font License 1.1.
+
+## License
+
+Because it adapts a design licensed under Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0, this project is licensed under the
+same terms: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+(full text in [LICENSE](LICENSE)). You may share and adapt it for
+non-commercial purposes, with attribution, under the same licence. Washers you
+print with it fall under the same terms, so don't sell them.
+
+Some files keep their own authors' terms:
+
+- `from_printables/` is the original generator and its libraries, kept
+  unchanged for reference (CC BY-NC-SA 4.0, AutoCode3D; the fillet libraries
+  are by Kevin Gravier).
+- `src/socket_washers/scad/fillets2d.scad` and `fillets3d.scad` are unchanged
+  copies of Kevin Gravier's libraries, with their attribution headers intact.
+- `src/socket_washers/fonts/MPLUSRounded1c-Bold.ttf` is under the SIL Open Font
+  License 1.1 (`src/socket_washers/fonts/OFL.txt`).
