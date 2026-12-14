@@ -84,9 +84,3 @@ def test_impact_unsupported(drive):
 @pytest.mark.parametrize("drive", ["3/8", "1/2"])
 def test_impact_supported(drive):
     dims.check_socket_type(drive, IMPACT)
-
-
-def test_socket_od():
-    # estimated socket outside diameter: size + both walls (no minimum width)
-    assert dims.socket_od("3/8", 22, STANDARD) == pytest.approx(32.4)
-    assert dims.socket_od("3/8", 10, STANDARD) == pytest.approx(18.0)

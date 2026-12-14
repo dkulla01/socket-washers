@@ -107,8 +107,7 @@ def _sizes_plan(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Pl
     except ValueError as e:
         parser.error(str(e))
     washers = [
-        Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type),
-               dims.socket_od(args.drive, s.mm, args.socket_type), support)
+        Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type), support)
         for s in sizes
     ]
     bed_width = _usable_bed_width(args)
@@ -125,7 +124,7 @@ def _support_test_plan(args: argparse.Namespace) -> Plan:
     hole = dims.hole_diameter(args.drive)
     width = dims.washer_width(args.drive, 0, args.socket_type)
     washers = [
-        Washer(f"{bar:.1f}", width, None, float(bar))
+        Washer(f"{bar:.1f}", width, float(bar))
         for bar in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test)
         for _ in range(SUPPORT_TEST_WASHERS)
     ]
@@ -162,9 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _mesh_key(w: Washer) -> tuple[str, float, float | None]:
+def _mesh_key(w: Washer) -> tuple[str, float]:
     """What a washer's geometry depends on: washers with the same key share one render."""
-    return w.text, w.width, w.socket_od
+    return w.text, w.width
 
 
 def _render(args: argparse.Namespace, washers: list[Washer]) -> dict[tuple, openscad.WasherMesh]:
@@ -178,9 +177,9 @@ def _render(args: argparse.Namespace, washers: list[Washer]) -> dict[tuple, open
     keys = list(dict.fromkeys(_mesh_key(w) for w in washers))
 
     def render(key):
-        text, width, od = key
+        text, width = key
         tw, th = text_extent(font.path, text, TEXT_SIZE)
-        return openscad.render_washer(exe, backend, width, hole, text, font, place_text(width, tw, th, od))
+        return openscad.render_washer(exe, backend, width, hole, text, font, place_text(width, tw, th))
 
     with ThreadPoolExecutor() as pool:
         return dict(zip(keys, pool.map(render, keys)))

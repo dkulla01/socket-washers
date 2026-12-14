@@ -14,5 +14,4 @@ class Washer:
 
     text: str  # printed on the washer (the socket size, or a support-test bar width)
     width: float  # washer width in mm (dims.washer_width)
-    socket_od: float | None  # None: no socket to keep the text clear of
     support_width: float  # width of the support bar under the washer's row

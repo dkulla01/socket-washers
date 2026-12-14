@@ -17,7 +17,7 @@ W = 23.88  # a 3/8" washer for any socket up to 15.875 mm
 
 def washers(*widths: float) -> list[Washer]:
     """Washers of these widths, each labelled with its position (1, 2, ...)."""
-    return [Washer(str(i), w, None, 15.2) for i, w in enumerate(widths, start=1)]
+    return [Washer(str(i), w, 15.2) for i, w in enumerate(widths, start=1)]
 
 
 def test_fill_rows_greedy():

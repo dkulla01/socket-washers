@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from conftest import needs_openscad
-from socket_washers.dims import SocketType, hole_diameter, socket_od, washer_width
+from socket_washers.dims import SocketType, hole_diameter, washer_width
 from socket_washers.fonts import BUNDLED_FONT, FontChoice, find_font, text_extent
 from socket_washers.label_text import TEXT_SIZE, TextPlacement, place_text
 from socket_washers.openscad import (
@@ -61,7 +61,7 @@ def test_render_washer_shape():
     font = find_font(BUNDLED_FONT, Path("."), system_candidates=[])
     width = washer_width("3/8", 22, SocketType.STANDARD)  # 32.4
     tw, th = text_extent(font.path, "22", TEXT_SIZE)
-    place = place_text(width, tw, th, socket_od("3/8", 22, SocketType.STANDARD))
+    place = place_text(width, tw, th)
     m = render_washer(exe, backend_args(exe), width, hole_diameter("3/8"), "22", font, place)
 
     body, text = m.body, m.text
@@ -125,6 +125,6 @@ def test_wrong_font_name_is_detected():
     exe = find_openscad(None)
     font = FontChoice(BUNDLED_FONT, "NoSuchFamily", "Bold", "--font")
     tw, th = text_extent(font.path, "13", TEXT_SIZE)
-    place = place_text(23.88, tw, th, None)
+    place = place_text(23.88, tw, th)
     with pytest.raises(OpenScadError, match="font"):
         render_washer(exe, backend_args(exe), 23.88, 11.2, "13", font, place)
