@@ -26,6 +26,8 @@ washers packed in rows that fit the bed, each row on a shared support bar.
   PrusaSlicer 3MF files, one per bed.
 - Washer geometry matches the original generator's (`from_printables/washerGenerator.py`)
   except for the intended changes: raised text, font, supports.
+- Two colours: the washer body in one filament (blue metric / red SAE), the
+  raised text in another (black), printed on a multi-material printer.
 - Runs natively on macOS now and Windows next month with only uv + OpenSCAD
   installed. A devcontainer is also provided, as an optional extra.
 
@@ -35,7 +37,6 @@ washers packed in rows that fit the bed, each row on a shared support bar.
 - Impact washers for 1/4" and 3/4" drive (no published dimensions, and not needed yet).
 - Mixing metric and SAE in one run (they're colour-coded: blue metric, red SAE,
   so they're separate prints anyway).
-- Multi-colour/multi-material output.
 
 ## Anti-goals
 
@@ -105,6 +106,7 @@ uv run socket-washers (--metric SIZE... | --sae SIZE...)
                       [--impact]                     # error with 1/4 or 3/4
                       [--print-bed-width MM] [--print-bed-length MM]
                       [--support-width MM] [--support-gap MM]
+                      [--body-filament N] [--text-filament N] [--purge-width MM]
                       [--font PATH] [--openscad PATH] [-o OUTDIR]
 uv run socket-washers --support-test [N] [--drive ...] [--support-gap MM] ...
 ```
@@ -197,7 +199,8 @@ before printing full beds. It replaces `--metric`/`--sae`; `--drive`, `--impact`
 - One 3MF per bed, written for PrusaSlicer, for example
   `out/metric-3-8-drive-bed1.3mf` or `out/sae-1-2-drive-impact-bed2.3mf`.
 - **Each row is one PrusaSlicer object** (`row 1`, `row 2`, …) whose **parts**
-  are that row's washers (`washer 10`, …) and its support bar (`support`). Moving
+  are that row's washer bodies (`washer 10`, …), their texts (`washer 10 text`, …)
+  and its support bar (`support`). Moving
   or rotating a row in the slicer keeps the bar aligned with its washers, while
   each part can still take its own settings. PrusaSlicer has only two levels
   (object → parts), which is exactly this.
@@ -210,6 +213,23 @@ before printing full beds. It replaces `--metric`/`--sae`; `--drive`, `--impact`
   Check during the build that PrusaSlicer picks them up. If it doesn't, fall back
   to geometry only and note the settings in the README.
 - Rows are placed at their packed positions with the bottom at z = 0.
+
+### Two colours and the purge tower
+
+- The text is the only geometry above z = 4 (it runs from 4.0 to 4.4), so every
+  print has **exactly one filament change**, at 4.0 mm. Body, skirts and support
+  bars are all in the body filament.
+- Each washer is written as two parts: the body (`washer 10`, filament
+  `--body-filament`, default 1) and its text (`washer 10 text`, filament
+  `--text-filament`, default 2). The support part uses the body filament. The
+  filament number is stored per part in the 3MF (`extruder` volume metadata, as
+  stl_inlay does).
+- The text part starts exactly at z = 4.0 and doesn't overlap the body.
+- `--purge-width MM` (default 0) keeps a strip of that width clear along the
+  right-hand side of the bed for PrusaSlicer's purge tower: washers are packed
+  into `bed width − purge width`. The run prints where the free strip is. Rotate
+  and narrow the tower in PrusaSlicer to fit it there.
+- Possible later: purging into the washer holes or support bars.
 
 ### Font lookup
 
@@ -262,7 +282,8 @@ version supports it (much faster).
   each washer's bounding box (width × 40.95 × 4.4), that the text is above z = 4,
   that the rail bottoms plus skirts give a solid footprint at z = 0,
   that each support bar sits inside its row's channel with the z-gap, and
-  that the 3MF has one object per row with the expected named parts and the support overrides.
+  that the 3MF has one object per row with the expected named parts, filament
+  numbers and support overrides.
 
 ## Left to the builder
 
