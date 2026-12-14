@@ -22,13 +22,12 @@ from socket_washers.layout import (
     check_support_width,
     default_support_width,
     fill_rows,
-    split_rows,
     stack_rows,
-    stack_rows_side_by_side,
     support_bar,
     washer_offset,
 )
 from socket_washers.sizes import parse_metric, parse_sae
+from socket_washers.support_test_layout import split_rows, stack_rows_side_by_side
 from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 from socket_washers.washer import Washer
 

@@ -4,11 +4,13 @@ Bed coordinates: x along the bed width, y along its length, z up, origin at
 the bed's front-left corner. A row's washers sit side by side along x with
 their rails lined up, so one support bar along x fills the channel under all
 of their plates. Rows are laid out in lines across the bed, front to back; a
-line usually holds one row, but the support test's short rows share lines.
+line usually holds one row, but the support test's short rows share lines (see
+support_test_layout.py).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import trimesh
@@ -79,44 +81,50 @@ def _usable_width(bed_width: float) -> float:
     return bed_width - 2 * BED_MARGIN
 
 
-def _row(washers: list[Washer], x0: float = BED_MARGIN) -> Row:
-    """Washers side by side from bed x `x0`, WASHER_GAP apart."""
-    items, x = [], x0
-    for w in washers:
-        items.append(Item(w, x))
-        x += w.width + WASHER_GAP
-    return Row(items)
+class RowBuilder:
+    """Builds one Row: washers side by side from bed x `x0`, WASHER_GAP apart,
+    keeping a running total of where the next washer would go."""
+
+    def __init__(self, max_length: float = math.inf, x0: float = BED_MARGIN):
+        self._max_length = max_length  # longest the row may be, in mm
+        self._x0 = x0
+        self._next_x = x0  # bed x of the next washer's left edge
+        self._items: list[Item] = []
+
+    @property
+    def is_empty(self) -> bool:
+        return not self._items
+
+    def fits(self, washer: Washer) -> bool:
+        """Whether `washer` fits on the end of the row."""
+        return self._next_x + washer.width - self._x0 <= self._max_length
+
+    def add(self, washer: Washer) -> None:
+        self._items.append(Item(washer, self._next_x))
+        self._next_x += washer.width + WASHER_GAP
+
+    def build(self) -> Row:
+        return Row(list(self._items))
 
 
 def fill_rows(washers: list[Washer], bed_width: float) -> list[Row]:
     """Split washers into rows as long as the bed width allows, keeping their order."""
     usable = _usable_width(bed_width)
-    groups: list[list[Washer]] = []
+    rows: list[Row] = []
+    builder = RowBuilder(usable)
     for i, w in enumerate(washers, start=1):
         if w.width > usable:
             raise ValueError(
                 f"washer {i} is {w.width:.1f} mm wide but only {usable:.1f} mm "
                 "of bed width is usable"
             )
-        if groups and _row([*groups[-1], w]).x1 - BED_MARGIN <= usable:
-            groups[-1].append(w)
-        else:
-            groups.append([w])
-    return [_row(g) for g in groups]
-
-
-def split_rows(washers: list[Washer], per_row: int) -> list[Row]:
-    """Consecutive washers in rows of `per_row` (the last row may be shorter)."""
-    return [_row(washers[i : i + per_row]) for i in range(0, len(washers), per_row)]
-
-
-def _check_row_fits(row: Row, bed_width: float) -> None:
-    length, usable = row.x1 - row.x0, _usable_width(bed_width)
-    if length > usable:
-        raise ValueError(
-            f"a row is {length:.1f} mm long; "
-            f"only {usable:.1f} mm of bed width is usable"
-        )
+        if not builder.fits(w):
+            rows.append(builder.build())
+            builder = RowBuilder(usable)
+        builder.add(w)
+    if not builder.is_empty:
+        rows.append(builder.build())
+    return rows
 
 
 def _lines_per_bed(bed_length: float) -> int:
@@ -130,44 +138,57 @@ def _lines_per_bed(bed_length: float) -> int:
     return int((usable + ROW_GAP) // (WASHER_DEPTH + ROW_GAP))
 
 
-def _add_line(beds: list[Bed], lines_per_bed: int) -> Line:
-    """Add an empty line behind the last bed's lines, or start a new bed if the
-    last one is full (or there isn't one yet)."""
-    if not beds or len(beds[-1].lines) == lines_per_bed:
-        beds.append(Bed())
-    bed = beds[-1]
-    line = Line(BED_MARGIN + len(bed.lines) * (WASHER_DEPTH + ROW_GAP))
-    bed.lines.append(line)
-    return line
+class BedsBuilder:
+    """Builds beds front to back: each new line goes behind the last one, on a new
+    bed when the current bed is full."""
+
+    def __init__(self, bed_width: float, bed_length: float):
+        self._bed_width = bed_width
+        self._lines_per_bed = _lines_per_bed(bed_length)  # raises if none fit
+        self._beds: list[Bed] = []
+
+    def add_line(self, row: Row) -> None:
+        """Start a new line holding `row`, at the left edge."""
+        length, usable = row.x1 - row.x0, _usable_width(self._bed_width)
+        if length > usable:
+            raise ValueError(
+                f"a row is {length:.1f} mm long; "
+                f"only {usable:.1f} mm of bed width is usable"
+            )
+        if not self._beds or not self._bed_has_room(self._beds[-1]):
+            self._beds.append(Bed())
+        bed = self._beds[-1]
+        y = BED_MARGIN + len(bed.lines) * (WASHER_DEPTH + ROW_GAP)
+        bed.lines.append(Line(y, [row.moved_to(BED_MARGIN)]))
+
+    def fits_on_last_line(self, row: Row) -> bool:
+        """Whether `row` fits to the right of the last line's rows, ROW_GAP after
+        them. False if there are no lines yet."""
+        if not self._beds:
+            return False
+        length = row.x1 - row.x0
+        last_row = self._beds[-1].lines[-1].rows[-1]
+        return last_row.x1 + ROW_GAP + length <= self._bed_width - BED_MARGIN
+
+    def add_to_last_line(self, row: Row) -> None:
+        """Put `row` to the right of the last line's rows, ROW_GAP after them."""
+        line = self._beds[-1].lines[-1]
+        line.rows.append(row.moved_to(line.rows[-1].x1 + ROW_GAP))
+
+    def build(self) -> list[Bed]:
+        return self._beds
+
+    def _bed_has_room(self, bed: Bed) -> bool:
+        """Whether another line fits behind the bed's lines."""
+        return len(bed.lines) < self._lines_per_bed
 
 
 def stack_rows(rows: list[Row], bed_width: float, bed_length: float) -> list[Bed]:
     """Each row on its own line, front to back, starting a new bed when one fills up."""
-    lines_per_bed = _lines_per_bed(bed_length)
-    beds: list[Bed] = []
+    builder = BedsBuilder(bed_width, bed_length)
     for row in rows:
-        _check_row_fits(row, bed_width)
-        _add_line(beds, lines_per_bed).rows.append(row)
-    return beds
-
-
-def stack_rows_side_by_side(
-    rows: list[Row], bed_width: float, bed_length: float
-) -> list[Bed]:
-    """Like stack_rows, but short rows share a line, left to right, ROW_GAP apart."""
-    lines_per_bed = _lines_per_bed(bed_length)
-    beds: list[Bed] = []
-    line: Line | None = None
-    for row in rows:
-        _check_row_fits(row, bed_width)
-        if line is not None:
-            moved = row.moved_to(line.rows[-1].x1 + ROW_GAP)
-            if moved.x1 <= bed_width - BED_MARGIN:
-                line.rows.append(moved)
-                continue
-        line = _add_line(beds, lines_per_bed)
-        line.rows.append(row.moved_to(BED_MARGIN))
-    return beds
+        builder.add_line(row)
+    return builder.build()
 
 
 def default_support_width(hole: float) -> float:
