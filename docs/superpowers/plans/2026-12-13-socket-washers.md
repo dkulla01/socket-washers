@@ -6,7 +6,7 @@
 
 **Architecture:** Pure-Python modules hold everything that can be computed without geometry: parsing sizes, the width table, font lookup and text metrics, label placement, packing rows onto beds, and support bars. OpenSCAD renders each washer from a packaged `washer.scad`, which reuses `fillets3d.scad`. The results are loaded with trimesh, placed by row, and written as one 3MF per bed. Each row is one PrusaSlicer object: its washers and its support bar are named parts of that object, and the support part carries its own setting overrides.
 
-**Tech Stack:** Python 3.12, uv, trimesh, numpy, fonttools, pytest; OpenSCAD (2024+ with the Manifold backend preferred).
+**Tech Stack:** Python 3.14, uv, trimesh, numpy, fonttools, pytest; OpenSCAD (2024+ with the Manifold backend preferred).
 
 **Spec:** `docs/superpowers/specs/2026-12-13-socket-washers-design.md`
 
@@ -70,7 +70,7 @@ tests/
 **Interfaces:**
 - Produces: `@dataclass(frozen=True) class Size: label: str; mm: float`; `parse_metric(text: str) -> Size`; `parse_sae(text: str) -> Size`. Both raise `ValueError` with a message naming the bad input.
 
-- [ ] **Step 1: Scaffold.** `uv init --package --name socket-washers --python 3.12` (src layout), add deps `trimesh numpy fonttools` and dev dep `pytest`, console script `socket-washers = "socket_washers.cli:main"`. Commit `uv.lock`.
+- [ ] **Step 1: Scaffold.** `uv init --package --name socket-washers --python 3.14` (src layout; `requires-python = ">=3.14"`), add deps `trimesh numpy fonttools` and dev dep `pytest`, console script `socket-washers = "socket_washers.cli:main"`. Commit `uv.lock`.
 
 - [ ] **Step 2: Write the failing tests** in `tests/test_sizes.py`:
 
@@ -359,7 +359,7 @@ x2 = width - x1
 - Create: `.devcontainer/devcontainer.json`, `.devcontainer/Dockerfile`
 
 - [ ] **Step 1: Write the Dockerfile.**
-  - Base on `mcr.microsoft.com/devcontainers/python:1-3.12-bookworm` and `COPY --from=ghcr.io/astral-sh/uv:<current pinned> /uv /uvx /usr/local/bin/`.
+  - Base on `mcr.microsoft.com/devcontainers/python:1-3.14-trixie` (fall back to `-bookworm` if that tag is missing) and `COPY --from=ghcr.io/astral-sh/uv:<current pinned> /uv /uvx /usr/local/bin/`.
   - Install a pinned OpenSCAD nightly AppImage: pick the current x86_64 file from `https://files.openscad.org/snapshots/` and pin its URL in an `ARG`. Run `--appimage-extract` into `/opt/openscad` and symlink `/usr/local/bin/openscad` to `squashfs-root/AppRun`.
   - Install the runtime libs it needs (`libfuse2` is not needed after extraction; add `libgl1 libglib2.0-0 libfontconfig1` as required).
 - [ ] **Step 2: Write `devcontainer.json`.**
