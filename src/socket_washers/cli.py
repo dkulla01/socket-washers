@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -16,11 +17,14 @@ from socket_washers.fonts import find_font, text_extent
 from socket_washers.label_text import TEXT_SIZE, place_text
 from socket_washers.layout import (
     MAX_SUPPORT_WIDTH,
+    Bed,
     check_support_gap,
     check_support_width,
     default_support_width,
     fill_rows,
+    split_rows,
     stack_rows,
+    stack_rows_side_by_side,
     support_bar,
     washer_offset,
 )
@@ -71,18 +75,30 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _washers(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[list[Washer], list[list[int]] | None]:
-    """The washers to make, and (support test only) how they group into rows."""
-    hole = dims.hole_diameter(args.drive)
-    if args.support_test is not None:
-        width = dims.washer_width(args.drive, 0, args.socket_type)
-        washers: list[Washer] = []
-        groups = []
-        for w in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test):
-            groups.append(list(range(len(washers), len(washers) + SUPPORT_TEST_WASHERS)))
-            washers += [Washer(f"{w:.1f}", width, None, float(w))] * SUPPORT_TEST_WASHERS
-        return washers, groups
+@dataclass(frozen=True)
+class Plan:
+    """What to make and where: the same shape for both modes, so rendering and
+    writing don't need to know which mode they're in."""
 
+    washers: list[Washer]  # every washer on the beds (each distinct one is rendered once)
+    beds: list[Bed]
+    names: list[str]  # output file name for each bed
+
+
+def _file_tag(args: argparse.Namespace) -> str:
+    """The drive and socket type in file names: "3-8-drive", "1-2-drive-impact"."""
+    drive = args.drive.replace("/", "-")
+    socket = "" if args.socket_type is SocketType.STANDARD else f"-{args.socket_type.value}"
+    return f"{drive}-drive{socket}"
+
+
+def _usable_bed_width(args: argparse.Namespace) -> float:
+    return args.print_bed_width - args.purge_width
+
+
+def _sizes_plan(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Plan:
+    """One washer per --metric/--sae size, packed into as many beds as needed."""
+    hole = dims.hole_diameter(args.drive)
     support = args.support_width if args.support_width is not None else default_support_width(hole)
     try:
         check_support_width(support, hole)
@@ -90,11 +106,37 @@ def _washers(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple
         sizes = [parse(t) for t in (args.metric or args.sae)]
     except ValueError as e:
         parser.error(str(e))
-    return [
+    washers = [
         Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type),
-            dims.socket_od(args.drive, s.mm, args.socket_type), support)
+               dims.socket_od(args.drive, s.mm, args.socket_type), support)
         for s in sizes
-    ], None
+    ]
+    bed_width = _usable_bed_width(args)
+    beds = stack_rows(fill_rows(washers, bed_width), bed_width, args.print_bed_length)
+    system = "metric" if args.metric else "sae"
+    names = [f"{system}-{_file_tag(args)}-bed{n}.3mf" for n in range(1, len(beds) + 1)]
+    return Plan(washers, beds, names)
+
+
+def _support_test_plan(args: argparse.Namespace) -> Plan:
+    """--support-test N: N rows of SUPPORT_TEST_WASHERS washers, with bar widths
+    evenly spaced from the hole diameter to MAX_SUPPORT_WIDTH, on one bed. Each
+    washer is labelled with its row's bar width."""
+    hole = dims.hole_diameter(args.drive)
+    width = dims.washer_width(args.drive, 0, args.socket_type)
+    washers = [
+        Washer(f"{bar:.1f}", width, None, float(bar))
+        for bar in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test)
+        for _ in range(SUPPORT_TEST_WASHERS)
+    ]
+    rows = split_rows(washers, SUPPORT_TEST_WASHERS)
+    beds = stack_rows_side_by_side(rows, _usable_bed_width(args), args.print_bed_length)
+    if len(beds) > 1:
+        dropped = sum(len(b.rows) for b in beds[1:])
+        print(f"warning: {dropped} support-test rows don't fit on one bed and were left out", file=sys.stderr)
+        beds = beds[:1]
+        washers = [item.washer for row in beds[0].rows for item in row.items]
+    return Plan(washers, beds, [f"support-test-{_file_tag(args)}.3mf"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -107,36 +149,33 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(e))
     if args.purge_width < 0:
         parser.error("--purge-width can't be negative")
-    washers, groups = _washers(args, parser)
     try:
-        return _run(args, washers, groups)
+        # Lay out first, so a washer that can't fit fails before any rendering.
+        plan = _support_test_plan(args) if args.support_test is not None else _sizes_plan(args, parser)
+        meshes = _render(args, plan.washers)
+        _write(args, plan, meshes)
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    if args.purge_width > 0:
+        print(f"purge tower: keep it within x {_usable_bed_width(args):.0f} to {args.print_bed_width:.0f} mm")
+    return 0
 
 
-def _run(args: argparse.Namespace, washers: list[Washer], groups: list[list[int]] | None) -> int:
+def _mesh_key(w: Washer) -> tuple[str, float, float | None]:
+    """What a washer's geometry depends on: washers with the same key share one render."""
+    return w.text, w.width, w.socket_od
+
+
+def _render(args: argparse.Namespace, washers: list[Washer]) -> dict[tuple, openscad.WasherMesh]:
+    """Render each distinct washer once, in parallel."""
     font = find_font(args.font, Path.cwd() / "fonts")
     print(f"font: {font.family} {font.style} ({font.source}: {font.path})")
     exe = openscad.find_openscad(args.openscad)
     print(f"openscad: {exe}")
     backend = openscad.backend_args(exe)
     hole = dims.hole_diameter(args.drive)
-
-    # Lay out first, so a washer that can't fit fails before any rendering.
-    widths = [w.width for w in washers]
-    usable_width = args.print_bed_width - args.purge_width
-    if groups is None:
-        beds = stack_rows(fill_rows(widths, usable_width), widths, usable_width, args.print_bed_length)
-    else:
-        beds = stack_rows(groups, widths, usable_width, args.print_bed_length, side_by_side=True)
-        if len(beds) > 1:
-            dropped = sum(len(b.rows) for b in beds[1:])
-            print(f"warning: {dropped} support-test rows don't fit on one bed and were left out", file=sys.stderr)
-            beds = beds[:1]
-
-    # Render each distinct washer once, in parallel.
-    keys = list(dict.fromkeys((w.text, w.width, w.socket_od) for w in washers))
+    keys = list(dict.fromkeys(_mesh_key(w) for w in washers))
 
     def render(key):
         text, width, od = key
@@ -144,40 +183,34 @@ def _run(args: argparse.Namespace, washers: list[Washer], groups: list[list[int]
         return openscad.render_washer(exe, backend, width, hole, text, font, place_text(width, tw, th, od))
 
     with ThreadPoolExecutor() as pool:
-        meshes = dict(zip(keys, pool.map(render, keys)))
+        return dict(zip(keys, pool.map(render, keys)))
 
+
+def _write(args: argparse.Namespace, plan: Plan, meshes: dict[tuple, openscad.WasherMesh]) -> None:
+    """One 3MF per bed: each row is an object made of its washers' parts and its support bar."""
     args.output.mkdir(parents=True, exist_ok=True)
-    # file-name suffix: none for standard sockets, "-impact" for impact
-    socket = "" if args.socket_type is SocketType.STANDARD else f"-{args.socket_type.value}"
-    drive = args.drive.replace("/", "-")
-    for n, bed in enumerate(beds, start=1):
+    for bed, name in zip(plan.beds, plan.names, strict=True):
         objects = []
-        for k, row in enumerate(bed.rows, start=1):
-            parts = []
-            for i, idx in enumerate(row.indices):
-                washer = washers[idx]
-                mesh = meshes[(washer.text, washer.width, washer.socket_od)]
-                dx, dy = washer_offset(row, i)
-                body_mesh, text_mesh = mesh.body.copy(), mesh.text.copy()
-                body_mesh.apply_translation([dx, dy, 0])
-                text_mesh.apply_translation([dx, dy, 0])
-                parts.append(Part(f"washer {washer.text}", body_mesh, args.body_filament))
-                parts.append(Part(f"washer {washer.text} text", text_mesh, args.text_filament))
-            bar = support_bar(row, washers[row.indices[0]].support_width, args.support_gap)
-            parts.append(Part("support", bar, args.body_filament, SUPPORT_SETTINGS))
-            objects.append(Object3mf(f"row {k}", parts))
-        if groups is None:
-            system = "metric" if args.metric else "sae"
-            name = f"{system}-{drive}-drive{socket}-bed{n}.3mf"
-        else:
-            name = f"support-test-{drive}-drive{socket}.3mf"
+        for line in bed.lines:
+            for row in line.rows:
+                parts = []
+                for item in row.items:
+                    washer = item.washer
+                    mesh = meshes[_mesh_key(washer)]
+                    dx, dy = washer_offset(item, line.y)
+                    body_mesh, text_mesh = mesh.body.copy(), mesh.text.copy()
+                    body_mesh.apply_translation([dx, dy, 0])
+                    text_mesh.apply_translation([dx, dy, 0])
+                    parts.append(Part(f"washer {washer.text}", body_mesh, args.body_filament))
+                    parts.append(Part(f"washer {washer.text} text", text_mesh, args.text_filament))
+                # every washer in a row has the same support width
+                bar = support_bar(row, line.y, row.items[0].washer.support_width, args.support_gap)
+                parts.append(Part("support", bar, args.body_filament, SUPPORT_SETTINGS))
+                objects.append(Object3mf(f"row {len(objects) + 1}", parts))
         path = args.output / name
         write_prusa_3mf(path, objects)
-        print(f"wrote {path} ({len(bed.rows)} rows, {sum(len(r.indices) for r in bed.rows)} washers)")
-
-    if args.purge_width > 0:
-        print(f"purge tower: keep it within x {usable_width:.0f} to {args.print_bed_width:.0f} mm")
-    return 0
+        washer_count = sum(len(row.items) for row in bed.rows)
+        print(f"wrote {path} ({len(bed.rows)} rows, {washer_count} washers)")
 
 
 if __name__ == "__main__":
