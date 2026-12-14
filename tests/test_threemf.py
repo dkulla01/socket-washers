@@ -46,10 +46,10 @@ def test_roundtrip_objects_and_parts(tmp_path):
         assert name == obj.name
         vols = cfg.findall("volume")
         # triangle ranges are contiguous and cover the object exactly
-        assert int(vols[0].get("firstid")) == 0
-        assert int(vols[-1].get("lastid")) == count - 1
+        assert int(vols[0].attrib["firstid"]) == 0
+        assert int(vols[-1].attrib["lastid"]) == count - 1
         for a, b in zip(vols, vols[1:]):
-            assert int(b.get("firstid")) == int(a.get("lastid")) + 1
+            assert int(b.attrib["firstid"]) == int(a.attrib["lastid"]) + 1
         meta = [
             {m.get("key"): m.get("value") for m in v.findall("metadata")} for v in vols
         ]
@@ -65,6 +65,6 @@ def test_roundtrip_objects_and_parts(tmp_path):
     assert support["bottom_solid_layers"] == "1"
     assert support["top_solid_layers"] == "2"
 
-    loaded = trimesh.load(path)
+    loaded = trimesh.load_scene(path)
     total = sum(len(g.vertices) for g in loaded.geometry.values())
     assert total == sum(len(p.mesh.vertices) for o in objects for p in o.parts)

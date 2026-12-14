@@ -43,6 +43,8 @@ def _names(path: Path) -> tuple[str, str]:
         raise ValueError(f"not a usable font file: {path} ({e})") from None
     family = name.getDebugName(16) or name.getDebugName(1)
     style = name.getDebugName(17) or name.getDebugName(2)
+    if family is None or style is None:
+        raise ValueError(f"font has no family or style name: {path}")
     return family, style
 
 
@@ -84,9 +86,14 @@ def text_extent(font_path: Path, text: str, size: float) -> tuple[float, float]:
     """
     font = TTFont(font_path, lazy=True)
     cmap = font.getBestCmap()
+    if cmap is None:
+        raise ValueError(f"font has no Unicode character map: {font_path}")
     glyphs = font.getGlyphSet()
     hmtx = font["hmtx"]
-    scale = size / OPENSCAD_SIZE_PER_EM / font["head"].unitsPerEm
+    # fontTools sets the head table's fields when it parses the table, so type
+    # checkers can't see them
+    units_per_em = font["head"].unitsPerEm  # pyright: ignore[reportAttributeAccessIssue]
+    scale = size / OPENSCAD_SIZE_PER_EM / units_per_em
 
     x = 0.0
     xmin = ymin = float("inf")

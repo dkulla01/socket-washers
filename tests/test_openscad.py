@@ -104,11 +104,13 @@ def test_render_washer_shape():
 
     # top edges are rounded (r = 1): near the top the outline is inset ~1 mm
     top = body.section(plane_origin=[0, 0, 3.99], plane_normal=[0, 0, 1])
+    assert top is not None
     (x0, y0, _), (x1, y1, _) = top.bounds
     assert (x0, y0, x1, y1) == pytest.approx((0.95, -1.05, 31.45, 38.0), abs=0.1)
 
     # hole through the plate, ~11.2 across
     _, planar = _section_area(body, 3.0)
+    assert planar is not None
     holes = [i for poly in planar.polygons_full for i in poly.interiors]
     assert len(holes) == 1
     ext = np.ptp(np.array(holes[0].coords), axis=0)

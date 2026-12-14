@@ -64,9 +64,13 @@ def _meta(kind: str, key: str, value: object) -> str:
 
 
 def write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None:
-    model_objs, build_items, config_objs = [], [], []
+    model_objs: list[str] = []
+    build_items: list[str] = []
+    config_objs: list[str] = []
     for oid, obj in enumerate(objects, start=1):
-        verts, tris, volumes = [], [], []
+        verts: list[str] = []
+        tris: list[str] = []
+        volumes: list[str] = []
         v_off = t_off = 0
         for part in obj.parts:
             m = part.mesh

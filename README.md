@@ -80,12 +80,15 @@ at small sizes. The first of these that exists is used, and the run prints which
 ```sh
 uv run pytest
 uv run ruff check && uv run ruff format --check
+uv run pyright
 ```
 
 Code style is Ruff's (configured in `pyproject.toml`: 88-character lines,
 pycodestyle, pyflakes and import sorting). `uv run ruff format` and
-`uv run ruff check --fix` fix most of it. `.vscode/` sets VS Code up to format
-with Ruff on save; install the recommended Ruff extension.
+`uv run ruff check --fix` fix most of it. Types are checked by pyright in
+`standard` mode (`[tool.pyright]`), which is also what Pylance shows in VS Code.
+`.vscode/` sets VS Code up to format with Ruff on save; install the recommended
+Ruff extension.
 
 Tests that need OpenSCAD are skipped when it isn't installed. `from_printables/`
 holds the original generator for reference; the published STLs used to check

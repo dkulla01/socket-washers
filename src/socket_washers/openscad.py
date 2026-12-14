@@ -158,7 +158,7 @@ def render_scad(
     out = _run(cmd, env)
     if out.returncode != 0 or not out.stdout.strip():
         raise OpenScadError(f"OpenSCAD failed:\n{out.stderr.strip()}")
-    mesh = trimesh.load(io.BytesIO(out.stdout.encode()), file_type="stl", force="mesh")
+    mesh = trimesh.load_mesh(io.BytesIO(out.stdout.encode()), file_type="stl")
     if mesh.is_empty:
         raise OpenScadError(f"OpenSCAD produced an empty mesh:\n{out.stderr.strip()}")
     return mesh

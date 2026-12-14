@@ -139,7 +139,7 @@ def test_openscad_error_exit_1(tmp_path, stub, monkeypatch, capsys):
 def test_end_to_end_small(tmp_path):
     assert cli.main(["--metric", "10", "22", "-o", str(tmp_path)]) == 0
     (out,) = tmp_path.iterdir()
-    scene = trimesh.load(out)
+    scene = trimesh.load_scene(out)
     assert len(scene.geometry) == 1  # one row object
 
 

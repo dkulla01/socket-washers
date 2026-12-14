@@ -22,6 +22,7 @@ build-backend = "uv_build"
 dev = [
     "lxml>=6.2.1",
     "networkx>=3.7",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
     "rtree>=1.4.1",
     "ruff>=0.17.7",
@@ -41,3 +42,9 @@ extend-exclude = ["from_printables", "docs"]
 # formatter can't fix in long strings and comments), pyflakes (F), and import
 # sorting (I)
 select = ["E", "W", "F", "I"]
+
+# Type checking. Pyright is the checker Pylance runs in VS Code, so this table
+# sets both the editor squiggles and `uv run pyright`.
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "standard"  # pyright's CLI default; Pylance's own default is "off"

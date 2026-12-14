@@ -274,7 +274,7 @@ def _write(
     support bar."""
     args.output.mkdir(parents=True, exist_ok=True)
     for bed, name in zip(plan.beds, plan.names, strict=True):
-        objects = []
+        objects: list[Object3mf] = []
         for line in bed.lines:
             for row in line.rows:
                 parts = []
