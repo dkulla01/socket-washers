@@ -18,6 +18,9 @@ WASHER_GAP = 2.0  # between washers in a row (the support bar spans it)
 ROW_GAP = 3.0  # between rows (and between support-test groups sharing a line)
 BED_MARGIN = 5.0  # clear border around the bed's edge
 XY_CLEARANCE = 0.4  # sideways gap between the support bar and the skirts
+# --support-gap must be above 0 (or the bar fuses to the plate) and at most
+# MAX_SUPPORT_GAP: beyond about five 0.2 mm layers the plate is no longer held up.
+MAX_SUPPORT_GAP = 1.0
 SKIRT_W = 5.0  # skirt width inboard of each rail (matches washer.scad)
 # Widest bar that still clears both skirts: 36.95 - 2*(5 + 0.4) = 26.15
 MAX_SUPPORT_WIDTH = round((HOLE_Y - SKIRT_W - XY_CLEARANCE) * 2, 3)
@@ -114,6 +117,14 @@ def check_support_width(w: float, hole: float) -> None:
         raise ValueError(
             f"--support-width must be between the hole diameter ({hole} mm) "
             f"and {MAX_SUPPORT_WIDTH} mm (the space between the skirts); got {w}"
+        )
+
+
+def check_support_gap(gap: float) -> None:
+    if not 0 < gap <= MAX_SUPPORT_GAP:
+        raise ValueError(
+            f"--support-gap must be more than 0 and at most {MAX_SUPPORT_GAP} mm "
+            f"(0.2 = one layer is usual); got {gap}"
         )
 
 

@@ -134,3 +134,27 @@ def test_end_to_end_small(tmp_path):
     (out,) = tmp_path.iterdir()
     scene = trimesh.load(out)
     assert len(scene.geometry) == 1  # one row object
+
+
+@pytest.mark.parametrize("gap", ["0", "-0.1", "1.5", "2.5"])
+def test_support_gap_out_of_range(tmp_path, stub, gap):
+    # 0 or less fuses the bar to the plate; much more and the plate isn't supported
+    # (2 or more would put the bar below the bed)
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, "--metric", "10", "--support-gap", gap)
+    assert e.value.code == 2
+
+
+def test_not_a_font_is_an_error(tmp_path, stub, capsys):
+    junk = tmp_path / "junk.ttf"
+    junk.write_text("not a font")
+    assert run(tmp_path / "out", "--metric", "10", "--font", str(junk)) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and "junk.ttf" in err and "Traceback" not in err
+
+
+def test_output_is_a_file_is_an_error(tmp_path, stub, capsys):
+    target = tmp_path / "taken"
+    target.write_text("")
+    assert run(target, "--metric", "10") == 1
+    assert "error:" in capsys.readouterr().err

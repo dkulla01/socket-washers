@@ -16,6 +16,7 @@ from .fonts import find_font, text_extent
 from .labels import LABEL_SIZE, place_labels
 from .layout import (
     MAX_SUPPORT_WIDTH,
+    check_support_gap,
     check_support_width,
     default_support_width,
     fill_rows,
@@ -26,7 +27,9 @@ from .layout import (
 from .sizes import parse_metric, parse_sae
 from .threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 
-SUPPORT_TEST_WASHERS = 3  # washers per support-test row
+# Washers per support-test row: enough that the bar spans washer-to-washer gaps
+# as it does in a real row, while five rows still fit one bed (two lines of rows).
+SUPPORT_TEST_WASHERS = 3
 
 
 @dataclass(frozen=True)
@@ -105,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         dims.check_impact(args.drive, args.impact)
+        check_support_gap(args.support_gap)
     except ValueError as e:
         parser.error(str(e))
     if args.purge_width < 0:
@@ -112,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     jobs, groups = _jobs(args, parser)
     try:
         return _run(args, jobs, groups)
-    except (openscad.OpenScadError, FileNotFoundError, ValueError) as e:
+    except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

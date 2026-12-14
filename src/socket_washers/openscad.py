@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 import trimesh
 
-from .fonts import FontChoice, openscad_font_name
+from .fonts import FontChoice, openscad_font_name, text_extent
 from .labels import LabelPlacement
 
 WASHER_SCAD = Path(__file__).parent / "scad" / "washer.scad"
@@ -33,27 +34,49 @@ INSTALL_HINT = (
 )
 
 
+# How far a rendered label may differ from the size fonttools predicts before
+# we decide OpenSCAD drew it in some other font (it substitutes silently).
+FONT_CHECK_TOLERANCE = 0.05
+
+
 class OpenScadError(RuntimeError):
     pass
+
+
+def _console(path: Path) -> Path:
+    """On Windows, openscad.exe is a GUI program whose output doesn't reach our
+    pipes; the openscad.com next to it is the console version."""
+    if path.name.lower() == "openscad.exe":
+        com = path.with_name("openscad.com")
+        if com.is_file():
+            return com
+    return path
 
 
 def find_openscad(explicit: Path | None) -> Path:
     if explicit is not None:
         if explicit.is_file():
-            return explicit
+            return _console(explicit)
         raise OpenScadError(f"OpenSCAD not found at {explicit}")
     on_path = shutil.which("openscad")
     if on_path:
-        return Path(on_path)
+        return _console(Path(on_path))
     for p in OPENSCAD_CANDIDATES:
         if p.is_file():
-            return p
+            return _console(p)
     raise OpenScadError(f"OpenSCAD not found; {INSTALL_HINT}")
+
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as e:
+        raise OpenScadError(f"couldn't run OpenSCAD ({cmd[0]}): {e}") from None
 
 
 def backend_args(openscad: Path) -> list[str]:
     """Use the fast Manifold geometry engine when this OpenSCAD has it."""
-    out = subprocess.run([str(openscad), "--help"], capture_output=True, text=True)
+    out = _run([str(openscad), "--help"])
     help_text = out.stdout + out.stderr
     if "--backend" in help_text:
         return ["--backend=Manifold"]
@@ -91,11 +114,7 @@ def render_scad(openscad: Path, backend: list[str], source: str) -> trimesh.Trim
     with tempfile.TemporaryDirectory() as tmp:
         scad, stl = Path(tmp) / "part.scad", Path(tmp) / "part.stl"
         scad.write_text(source, encoding="utf-8")
-        out = subprocess.run(
-            [str(openscad), *backend, "-o", str(stl), str(scad)],
-            capture_output=True,
-            text=True,
-        )
+        out = _run([str(openscad), *backend, "-o", str(stl), str(scad)])
         if out.returncode != 0 or not stl.is_file():
             raise OpenScadError(f"OpenSCAD failed:\n{out.stderr.strip()}")
         mesh = trimesh.load(stl, force="mesh")
@@ -122,4 +141,20 @@ def render_washer(
     def part(p: Literal["body", "text"]) -> trimesh.Trimesh:
         return render_scad(openscad, backend, washer_scad_source(p, width, hole, label, font, place))
 
-    return WasherMesh(part("body"), part("text"))
+    text = part("text")
+    _check_font_used(text, label, font, place)
+    return WasherMesh(part("body"), text)
+
+
+def _check_font_used(text: trimesh.Trimesh, label: str, font: FontChoice, place: LabelPlacement) -> None:
+    """Compare label 1's rendered size with the font's own metrics."""
+    v = text.vertices
+    first = v[v[:, 1] < (place.y1 + place.y2) / 2]  # label 1 is the one near y = 0
+    got_w, got_h = np.ptp(first[:, 0]), np.ptp(first[:, 1])
+    want_w, want_h = text_extent(font.path, label, place.size)
+    if abs(got_w - want_w) > FONT_CHECK_TOLERANCE * want_w or abs(got_h - want_h) > FONT_CHECK_TOLERANCE * want_h:
+        raise OpenScadError(
+            f"OpenSCAD didn't draw the labels in {openscad_font_name(font)!r} from {font.path} "
+            "(it substitutes another font when the name doesn't match); "
+            "check the font's family and style names"
+        )

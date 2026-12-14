@@ -36,15 +36,25 @@ class DriveParams:
     hole: float  # centre hole diameter
 
 
-# One entry per drive size. 3/8" and 1/2" share the same socket washers.
-# No impact values are published for 1/4" or 3/4", so those drives refuse --impact.
+# One entry per drive size. Values come from the usage notes in
+# washerGenerator.py and were confirmed by measuring the published washer sets
+# for each drive (tests/test_dims.py). 3/8" and 1/2" share the same socket
+# washers. No impact values are published for 1/4" or 3/4", so those drives
+# refuse --impact.
 DRIVE_TABLE: dict[str, DriveParams] = {
+    # small sockets: narrow washers (9 mm min + 2*3 = 15 mm) and the smaller
+    # 6.15 mm hole of the 1/4" socket holders
     "1/4": DriveParams(min_width=9.0, wall=3.0, wall_large=3.0,
                        impact_wall=None, impact_wall_large=None, hole=6.15),
+    # min width 15.875 mm = 5/8"; walls thicken from 22 mm, where sockets switch
+    # to a larger body
     "3/8": DriveParams(min_width=15.875, wall=4.0, wall_large=5.2,
                        impact_wall=5.2, impact_wall_large=7.2, hole=11.2),
+    # identical to 3/8": the published "3/8 and 1/2" sets are one set
     "1/2": DriveParams(min_width=15.875, wall=4.0, wall_large=5.2,
                        impact_wall=5.2, impact_wall_large=7.2, hole=11.2),
+    # big sockets: 21 mm min + 2*6 = 33 mm; uses the same 11.2 mm hole as the
+    # 3/8" and 1/2" holders
     "3/4": DriveParams(min_width=21.0, wall=6.0, wall_large=6.0,
                        impact_wall=None, impact_wall_large=None, hole=11.2),
 }

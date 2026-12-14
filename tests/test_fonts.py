@@ -77,3 +77,10 @@ def test_text_extent_matches_openscad(tmp_path, text):
     ew, eh = text_extent(BUNDLED_FONT, text, 6)
     assert ew == pytest.approx(w, rel=0.03)
     assert eh == pytest.approx(h, rel=0.03)
+
+
+def test_not_a_font_raises_value_error(tmp_path):
+    junk = tmp_path / "junk.ttf"
+    junk.write_text("not a font")
+    with pytest.raises(ValueError, match="junk.ttf"):
+        find_font(junk, tmp_path, system_candidates=[])

@@ -76,3 +76,33 @@ def test_render_washer_shape():
     assert len(holes) == 1
     ext = np.ptp(np.array(holes[0].coords), axis=0)
     assert ext.max() == pytest.approx(11.2, abs=0.1)
+
+
+def test_prefers_console_openscad_on_windows(tmp_path):
+    # openscad.exe is a GUI program on Windows; openscad.com next to it is the
+    # console version whose output reaches our pipes
+    exe = tmp_path / "openscad.exe"
+    exe.write_text("")
+    (tmp_path / "openscad.com").write_text("")
+    assert find_openscad(exe) == tmp_path / "openscad.com"
+
+
+def test_unrunnable_openscad_raises_openscad_error(tmp_path):
+    fake = tmp_path / "openscad"
+    fake.write_text("")  # exists but isn't executable
+    with pytest.raises(OpenScadError):
+        backend_args(fake)
+    from socket_washers.openscad import render_scad
+    with pytest.raises(OpenScadError):
+        render_scad(fake, [], "cube(1);")
+
+
+@needs_openscad
+def test_wrong_font_name_is_detected():
+    # OpenSCAD silently substitutes its default font for a name it can't find
+    exe = find_openscad(None)
+    font = FontChoice(BUNDLED_FONT, "NoSuchFamily", "Bold", "--font")
+    tw, th = text_extent(font.path, "13", LABEL_SIZE)
+    place = place_labels(23.88, tw, th, None)
+    with pytest.raises(OpenScadError, match="font"):
+        render_washer(exe, backend_args(exe), 23.88, 11.2, "13", font, place)

@@ -15,9 +15,13 @@ from xml.sax.saxutils import quoteattr
 
 import trimesh
 
-# Per-part overrides for the support bar: it only has to hold the plate up and
-# break off, so it gets a thin shell and few solid layers.
-SUPPORT_SETTINGS = {"perimeters": "1", "bottom_solid_layers": "1", "top_solid_layers": "2"}
+# Per-part overrides for the support bar. It only has to hold the plate up and
+# then break off, so it gets as little material as will do the job:
+SUPPORT_SETTINGS = {
+    "perimeters": "1",  # one wall: easy to snap and peel away
+    "bottom_solid_layers": "1",  # it just has to stick to the bed
+    "top_solid_layers": "2",  # a closed, flat top for the plate's first layer to land on
+}
 
 
 @dataclass

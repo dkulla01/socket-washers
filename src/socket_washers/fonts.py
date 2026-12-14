@@ -37,7 +37,10 @@ class FontChoice:
 
 def _names(path: Path) -> tuple[str, str]:
     """(family, style) as fontconfig / OpenSCAD see them."""
-    name = TTFont(path, lazy=True)["name"]
+    try:
+        name = TTFont(path, lazy=True)["name"]
+    except Exception as e:  # fontTools raises several types for non-font files
+        raise ValueError(f"not a usable font file: {path} ({e})") from None
     family = name.getDebugName(16) or name.getDebugName(1)
     style = name.getDebugName(17) or name.getDebugName(2)
     return family, style

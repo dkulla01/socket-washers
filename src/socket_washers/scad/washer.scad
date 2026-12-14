@@ -22,6 +22,8 @@ module washer_body(width, hole) {
     difference() {
         // Top edges keep the original r = 1 rounding. Rail bottoms get only
         // r = 0.5 so they still stand on most of their 2 mm width.
+        // s = number of steps in each rounded edge: 15 matches the original's
+        // top rounding; 8 gives the smaller bottom radius the same step size
         bottomFillet(b = 0, r = 0.5, s = 8)
         topFillet(t = TOP, r = 1, s = 15)
         translate([0, 0, PLATE])
@@ -30,7 +32,8 @@ module washer_body(width, hole) {
             translate([0, PLATE_DEPTH, -PLATE]) cube([width, RAIL, 2 * PLATE]);
             translate([0, -RAIL, -PLATE]) cube([width, RAIL, 2 * PLATE]);
         }
-        // the hole is cut after rounding, as in the original
+        // the hole is cut after rounding, as in the original; $fn = 96 makes it
+        // a smooth circle (the original's default ~17 facets made it a polygon)
         translate([width / 2, PLATE_DEPTH / 2, TOP / 2])
             cylinder(d = hole, h = TOP + 2, center = true, $fn = 96);
     }
