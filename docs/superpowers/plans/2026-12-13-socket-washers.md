@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A cross-platform CLI, `socket-washers`, that turns a list of metric or SAE socket sizes into PrusaSlicer 3MF beds of TrackTwist washers with raised labels. Each row of washers sits on a shared break-away support bar.
+**Goal:** A cross-platform CLI, `socket-washers`, that turns a list of metric or SAE socket sizes into PrusaSlicer 3MF beds of TrackTwist washers with raised labels in a second filament. Each row of washers sits on a shared break-away support bar.
 
-**Architecture:** Pure-Python modules hold everything that can be computed without geometry: parsing sizes, the width table, font lookup and text metrics, label placement, packing rows onto beds, and support bars. OpenSCAD renders each washer from a packaged `washer.scad`, which reuses `fillets3d.scad`. The results are loaded with trimesh, placed by row, and written as one 3MF per bed. Each row is one PrusaSlicer object: its washers and its support bar are named parts of that object, and the support part carries its own setting overrides.
+**Architecture:** Pure-Python modules hold everything that can be computed without geometry: parsing sizes, the width table, font lookup and text metrics, label placement, packing rows onto beds, and support bars. OpenSCAD renders each washer from a packaged `washer.scad`, which reuses `fillets3d.scad`. The results are loaded with trimesh, placed by row, and written as one 3MF per bed. Each row is one PrusaSlicer object: each washer's body and text, plus the row's support bar, are named parts of that object. Each part carries its filament number, and the support part also carries its own setting overrides.
 
 **Tech Stack:** Python 3.14, uv, trimesh, numpy, fonttools, pytest; OpenSCAD (2024+ with the Manifold backend preferred).
 
@@ -20,6 +20,7 @@
 - Skirt: 0.2 mm high, 5 mm wide inboard of each rail, x from 2 to width − 2.
 - Support: z from 0 to 2 − gap (gap default 0.2), centred on y = 18.475, width default hole + 4, allowed range [hole, 26.15].
 - Layout: washer gap 2, row gap 3, bed margin 5; bed default 250 × 210.
+- Two filaments: body/skirt/support on `--body-filament` (default 1), text on `--text-filament` (default 2). The text is the only geometry above z = 4, so there is exactly one filament change per print. `--purge-width` (default 0) keeps a strip clear on the right of the bed for the purge tower.
 - Support part overrides: `perimeters = 1`, `bottom_solid_layers = 1`, `top_solid_layers = 2`.
 - Never name the user's printer model or personal details in committed files.
 - Every data table and non-obvious constant gets a comment saying what it is, its units, where its values came from, and why each entry is there. A reader should be able to tell what they're looking at from the code alone.
@@ -246,30 +247,32 @@ x2 = width - x1
 - Produces: `class OpenScadError(RuntimeError)`;
   `find_openscad(explicit: Path | None) -> Path`, which raises `OpenScadError` with install hints (`winget install OpenSCAD.OpenSCAD`, `brew install --cask openscad`);
   `backend_args(openscad: Path) -> list[str]`: `["--backend=Manifold"]` if `--help` mentions `--backend`, else `["--enable=manifold"]` if it mentions `manifold`, else `[]`;
-  `washer_scad_source(width: float, hole: float, label: str, font: FontChoice, place: LabelPlacement, text_height: float = 0.4) -> str`;
-  `render_washer(openscad: Path, backend: list[str], source: str) -> trimesh.Trimesh`, which renders in a `TemporaryDirectory` to STL and raises `OpenScadError(stderr)` on a nonzero exit or an empty mesh.
-- `washer.scad` defines `module washer(width, hole, label, font, size, x1, y1, x2, y2, text_height)`. The order matters:
+  `washer_scad_source(part: Literal["body", "text"], width: float, hole: float, label: str, font: FontChoice, place: LabelPlacement, text_height: float = 0.4) -> str`;
+  `render_scad(openscad: Path, backend: list[str], source: str) -> trimesh.Trimesh`, which renders in a `TemporaryDirectory` to STL and raises `OpenScadError(stderr)` on a nonzero exit or an empty mesh;
+  `@dataclass(frozen=True) class WasherMesh: body: trimesh.Trimesh; text: trimesh.Trimesh`;
+  `render_washer(openscad: Path, backend: list[str], width: float, hole: float, label: str, font: FontChoice, place: LabelPlacement) -> WasherMesh`, which renders the two parts separately with `render_scad`.
+- `washer.scad` defines `module washer_body(width, hole)` and `module washer_text(width, label, font, size, x1, y1, x2, y2, text_height)`. The body, in this order:
   1. Build the body as the original union (plate plus two rails).
   2. Apply `bottomFillet(b=0, r=0.5, s=8) topFillet(t=4, r=1, s=15)` to the body.
   3. `difference()` the hole (as in the original, the hole is cut *after* the fillet).
   4. `union()` the two skirts (`translate([2, -1, 0]) cube([width-4, 6, 0.2])` and its mirror at y 31.95 to 37.95). They start 1 mm inside the rail so they fuse across the rail's rounded bottom edge, and they're added after the fillet so it doesn't eat them.
-  5. `union()` the two labels, `linear_extrude(text_height + 0.01)` from z = 3.99, `halign="center", valign="center"`, the second `rotate(180)`.
-- The generated source is: `use <{fillets.as_posix()}>`, `use <{font.path.as_posix()}>`, `use <{washer.as_posix()}>`, then the `washer(...)` call with the label escaped for OpenSCAD strings (`\` and `"`).
+- The text: the two labels, `linear_extrude(text_height)` from exactly z = 4.0 (touching the body, not overlapping it, because they're separate parts), `halign="center", valign="center"`, the second `rotate(180)`.
+- The generated source is: `use <{fillets.as_posix()}>`, `use <{font.path.as_posix()}>`, `use <{washer.as_posix()}>`, then the `washer_body(...)` or `washer_text(...)` call with the label escaped for OpenSCAD strings (`\` and `"`).
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_source_uses_posix_paths`: a `FontChoice` path `Path("C:/Program Files/My Fonts/Arial Rounded Bold.ttf")` appears with forward slashes in a `use <...>` line, and no backslashes appear in the source.
   - `test_source_escapes_label`: the label `a"b` is emitted as `"a\"b"`.
   - `test_find_openscad_explicit_missing_raises`.
   - `@needs_openscad test_render_washer_shape` (3/8 drive, label "22", width 32.4, bundled font, placement from `place_labels`):
-    - bbox x ≈ 0 to 32.4 and y ≈ −2 to 38.95 (±0.1); max z ≈ 4.4 (±0.05); the mesh is watertight;
-    - a section at z = 4.2 is non-empty (text) and lies within y −1 to 37.95;
-    - a section at z = 0.1 has area ≥ 2 × (32.4 − 4) × 5 (the skirts);
-    - a section at z = 3 has an interior ring of diameter ≈ 11.2 (the hole).
+    - body: bbox x ≈ 0 to 32.4 and y ≈ −2 to 38.95 (±0.1), z 0 to 4.0 (±0.05), watertight;
+    - text: z 4.0 to 4.4 (±0.01), watertight, bbox within y −1 to 37.95 and x 1 to 31.4;
+    - a body section at z = 0.1 has area ≥ 2 × (32.4 − 4) × 5 (the skirts);
+    - a body section at z = 3 has an interior ring of diameter ≈ 11.2 (the hole).
   - Re-run Task 3's `test_text_extent_matches_openscad` now that OpenSCAD can be found.
 - [ ] **Step 2: Run** `uv run pytest tests/test_openscad.py tests/test_fonts.py -v`. Expected: FAIL.
 - [ ] **Step 3: Implement** the SCAD module and `openscad.py`. Lookup order: explicit, `shutil.which("openscad")`, then `/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD`, `/Applications/OpenSCAD-Nightly.app/Contents/MacOS/OpenSCAD`, `C:\Program Files\OpenSCAD\openscad.exe`, `C:\Program Files\OpenSCAD (Nightly)\openscad.exe`, `/usr/bin/openscad`, `/usr/local/bin/openscad`.
 - [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: washer SCAD with raised labels, skirts and OpenSCAD rendering`.
+- [ ] **Step 5: Commit** `feat: washer SCAD (body and text parts) and OpenSCAD rendering`.
 
 ### Task 6: Layout and support bars
 
@@ -308,18 +311,18 @@ x2 = width - x1
 - Create: `src/socket_washers/threemf.py`, `tests/test_threemf.py`
 
 **Interfaces:**
-- Produces: `@dataclass class Part: name: str; mesh: trimesh.Trimesh; settings: dict[str, str] = field(default_factory=dict)`;
+- Produces: `@dataclass class Part: name: str; mesh: trimesh.Trimesh; extruder: int = 1; settings: dict[str, str] = field(default_factory=dict)`;
   `@dataclass class Object3mf: name: str; parts: list[Part]`;
   `SUPPORT_SETTINGS = {"perimeters": "1", "bottom_solid_layers": "1", "top_solid_layers": "2"}`;
   `write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None`.
-- Format: extend `stl_inlay.py (sibling stl_inlay project)` (`write_prusa_3mf`) to several objects. Each object gets one `<object id=N>` mesh holding all its parts' triangles, plus a `<build><item objectid=N/>` for each object. In `Metadata/Slic3r_PE_model.config`, each `<object id=N>` carries the name metadata and one `<volume firstid lastid>` per part, with `name`, `volume_type=ModelPart`, and one `<metadata type="volume" key=K value=V/>` per entry in `part.settings`. Triangle ids restart at 0 for each object. Coordinates are written as-is (bed coordinates).
+- Format: extend `stl_inlay.py (sibling stl_inlay project)` (`write_prusa_3mf`) to several objects. Each object gets one `<object id=N>` mesh holding all its parts' triangles, plus a `<build><item objectid=N/>` for each object. In `Metadata/Slic3r_PE_model.config`, each `<object id=N>` carries the name metadata and one `<volume firstid lastid>` per part, with `name`, `volume_type=ModelPart`, `extruder`, and one `<metadata type="volume" key=K value=V/>` per entry in `part.settings`. Triangle ids restart at 0 for each object. Coordinates are written as-is (bed coordinates).
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_roundtrip_objects_and_parts`: write 2 objects (2 boxes + 1 box), then:
     - reopen the zip and parse the XML;
     - there are 2 `<object>` elements and 2 build items;
     - the config holds volume names in order, and the firstid/lastid ranges cover each object's triangles exactly;
-    - the support part's three settings appear as volume metadata;
+    - each part's `extruder` (1 and 2 used) and the support part's three settings appear as volume metadata;
     - `trimesh.load(path)` loads and the total vertex count matches.
 - [ ] **Step 2: Run** `uv run pytest tests/test_threemf.py -v`. Expected: FAIL.
 - [ ] **Step 3: Implement `threemf.py`.**
@@ -338,26 +341,29 @@ x2 = width - x1
   - A required mutually exclusive group: `--metric SIZE...`, `--sae SIZE...`, `--support-test [N]` (`nargs="?"`, `const=5`, `type=int`).
   - `--drive` (choices `DRIVES`, default `3/8`), `--impact`, `--print-bed-width` 250, `--print-bed-length` 210.
   - `--support-width` (default `None`, meaning `default_support_width(hole)`), `--support-gap` 0.2.
+  - `--body-filament` 1, `--text-filament` 2 (ints ≥ 1), `--purge-width` 0 (mm, ≥ 0). Washers are packed into `print_bed_width − purge_width`; if that leaves no room for the widest washer, the existing `fill_rows` error applies.
   - `--font`, `--openscad`, `-o/--output` (default `out`).
 - Validation via `parser.error(...)` (exit 2): parse errors from `sizes`, `check_impact`, `check_support_width`, and `--support-test` N < 1.
 - Flow:
   1. Build the job list `(label, width, socket_od|None)`.
   2. Render the unique `(label, width)` pairs in a `ThreadPoolExecutor`.
-  3. For each bed, build one `Object3mf("row {k}")` per row, holding the washer parts (`"washer {label}"`, translated by `washer_offset`) plus `Part("support", support_bar(...), SUPPORT_SETTINGS)`.
+  3. For each bed, build one `Object3mf("row {k}")` per row. For each washer it holds `Part("washer {label}", body, body_filament)` and `Part("washer {label} text", text, text_filament)`, both translated by `washer_offset`. It also holds `Part("support", support_bar(...), body_filament, SUPPORT_SETTINGS)`.
   4. Write `{system}-{drive.replace('/','-')}-drive[-impact]-bed{n}.3mf` into the output dir (created if missing).
-- Prints `font: {family} {style} ({source}: {path})`, `openscad: {path}`, and `wrote {path} ({rows} rows, {washers} washers)`.
+- Prints `font: {family} {style} ({source}: {path})`, `openscad: {path}`, and `wrote {path} ({rows} rows, {washers} washers)`. When `--purge-width` > 0, it also prints `purge tower: keep it within x {bed_width − purge_width:.0f} to {bed_width:.0f} mm`.
 - `OpenScadError`, `FileNotFoundError` and `ValueError` raised after parsing are printed as `error: ...` to stderr, and the exit code is 1.
 - Support test: `np.linspace(hole, MAX_SUPPORT_WIDTH, N)`. Each width makes one row of 3 washers, each of width `washer_width(drive, 0, impact)`, labelled `f"{w:.1f}"`, with no socket (`socket_od=None`) and the row's own support width. Groups come from `stack_rows(..., side_by_side=True)`. Only bed 1 is written, as `support-test-{drive}-drive[-impact].3mf`; if rows were dropped, a warning says how many.
 
 - [ ] **Step 1: Write the failing tests.**
-  - Fast tests (monkeypatch `render_washer` to return a `trimesh.creation.box`, and `find_openscad` to return a dummy path):
+  - Fast tests (monkeypatch `render_washer` to return a `WasherMesh` of two `trimesh.creation.box`es, and `find_openscad` to return a dummy path):
     - `test_metric_and_sae_exclusive`: exits 2.
     - `test_impact_quarter_drive_rejected`: exits 2 and the message mentions 1/4.
     - `test_support_width_out_of_range`: exits 2.
-    - `test_duplicates_render_once`: `--metric 10 10` gives 1 render call and 2 washer parts.
+    - `test_duplicates_render_once`: `--metric 10 10` gives 1 render call and 2 washers (4 washer parts).
+    - `test_parts_and_filaments`: `--metric 10 --body-filament 3 --text-filament 5` gives parts `washer 10` (extruder 3), `washer 10 text` (extruder 5), `support` (extruder 3).
+    - `test_purge_width_narrows_rows`: 9 metric `10` washers fit one row by default; with `--purge-width 60` the first row holds 7 (usable 250 − 60 − 10 = 180: 7 × 23.88 + 6 × 2 = 179.16).
     - `test_bed_split_filenames`: 40 metric washers write `metric-3-8-drive-bed1.3mf` and `-bed2.3mf`.
     - `test_impact_filename`: `--sae 1/2 --drive 1/2 --impact` writes `sae-1-2-drive-impact-bed1.3mf`.
-    - `test_support_test_rows`: `--support-test` (default 5) writes 1 file with 5 objects, each with 3 washers + a support part. The first object's labels are `11.2` and the last object's support part is 26.15 wide in y.
+    - `test_support_test_rows`: `--support-test` (default 5) writes 1 file with 5 objects, each with 3 washers (body + text parts) + a support part. The first object's labels are `11.2` and the last object's support part is 26.15 wide in y.
     - `test_openscad_error_exit_1`: the render stub raises `OpenScadError("boom")`; the exit code is 1, stderr contains `error:` and `boom`, and there is no traceback.
   - `@needs_openscad test_end_to_end_small`: `--metric 10 22 --sae ...` (separate runs), real render into `tmp_path`, and the 3MF opens in trimesh.
 - [ ] **Step 2: Run** `uv run pytest tests/test_cli.py -v`. Expected: FAIL.
@@ -377,7 +383,7 @@ x2 = width - x1
   - Unzip and check that `Slic3r_PE_model.config` still has each row as an object, with `washer …` and `support` volumes, and `perimeters`/`bottom_solid_layers`/`top_solid_layers` on the support volume.
   - If the settings were dropped, follow the spec's fallback: remove `SUPPORT_SETTINGS` from the output and document the settings in the README instead.
 - [ ] **Step 3: Ask the user** to open `out/check/*.3mf` in PrusaSlicer and confirm:
-  - each row is one object with named parts;
+  - each row is one object with named parts, and the bodies and texts are on filaments 1 and 2;
   - the support part shows its overrides;
   - labels and skirts look right;
   - the slice preview shows the plate bridging onto the bar.
@@ -385,7 +391,7 @@ x2 = width - x1
   - What it does, and usage examples (`--metric`, `--sae` with `1-1/16`, `--drive 1/4`, `--impact`, `--support-test`).
   - Install on macOS and Windows (`winget install astral-sh.uv`, `winget install OpenSCAD.OpenSCAD` or a nightly build for speed).
   - The font lookup order, and copying Arial Rounded into `fonts/`.
-  - Slicer notes: 0.2 mm layers, slicer supports off, PETG.
+  - Slicer notes: 0.2 mm layers, slicer supports off, PETG, the filament numbers, and fitting the purge tower in the `--purge-width` strip (rotate it 90° and narrow it in Print Settings → Multiple Extruders).
   - Credits for the original generator and `fillets3d.scad`.
   - No printer model or personal details.
 - [ ] **Step 5: Commit** `docs: README and verified PrusaSlicer output`.
