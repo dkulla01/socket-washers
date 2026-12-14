@@ -9,7 +9,6 @@ line usually holds one row, but the support test's short rows share lines.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import trimesh
@@ -120,37 +119,35 @@ def _check_row_fits(row: Row, bed_width: float) -> None:
         )
 
 
-def _lines(bed_length: float) -> Iterator[tuple[bool, Line]]:
-    """Empty lines front to back, each with whether it starts a new bed."""
+def _lines_per_bed(bed_length: float) -> int:
+    """How many lines fit front to back on one bed."""
     usable = bed_length - 2 * BED_MARGIN
     if WASHER_DEPTH > usable:
         raise ValueError(
             f"a row needs {WASHER_DEPTH} mm of bed length; "
             f"only {usable:.1f} mm is usable"
         )
-    per_bed = int((usable + ROW_GAP) // (WASHER_DEPTH + ROW_GAP))
-    k = 0
-    while True:
-        yield k == 0, Line(BED_MARGIN + k * (WASHER_DEPTH + ROW_GAP))
-        k = (k + 1) % per_bed
+    return int((usable + ROW_GAP) // (WASHER_DEPTH + ROW_GAP))
 
 
-def _next_line(beds: list[Bed], lines: Iterator[tuple[bool, Line]]) -> Line:
-    """Add the next line, on a new bed if the current one is full."""
-    new_bed, line = next(lines)
-    if new_bed:
+def _add_line(beds: list[Bed], lines_per_bed: int) -> Line:
+    """Add an empty line behind the last bed's lines, or start a new bed if the
+    last one is full (or there isn't one yet)."""
+    if not beds or len(beds[-1].lines) == lines_per_bed:
         beds.append(Bed())
-    beds[-1].lines.append(line)
+    bed = beds[-1]
+    line = Line(BED_MARGIN + len(bed.lines) * (WASHER_DEPTH + ROW_GAP))
+    bed.lines.append(line)
     return line
 
 
 def stack_rows(rows: list[Row], bed_width: float, bed_length: float) -> list[Bed]:
     """Each row on its own line, front to back, starting a new bed when one fills up."""
-    lines = _lines(bed_length)
+    lines_per_bed = _lines_per_bed(bed_length)
     beds: list[Bed] = []
     for row in rows:
         _check_row_fits(row, bed_width)
-        _next_line(beds, lines).rows.append(row)
+        _add_line(beds, lines_per_bed).rows.append(row)
     return beds
 
 
@@ -158,7 +155,7 @@ def stack_rows_side_by_side(
     rows: list[Row], bed_width: float, bed_length: float
 ) -> list[Bed]:
     """Like stack_rows, but short rows share a line, left to right, ROW_GAP apart."""
-    lines = _lines(bed_length)
+    lines_per_bed = _lines_per_bed(bed_length)
     beds: list[Bed] = []
     line: Line | None = None
     for row in rows:
@@ -168,7 +165,7 @@ def stack_rows_side_by_side(
             if moved.x1 <= bed_width - BED_MARGIN:
                 line.rows.append(moved)
                 continue
-        line = _next_line(beds, lines)
+        line = _add_line(beds, lines_per_bed)
         line.rows.append(row.moved_to(BED_MARGIN))
     return beds
 
