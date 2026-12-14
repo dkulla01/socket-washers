@@ -7,7 +7,9 @@
 //   hole:   centred at (width/2, 18.475)
 //   text:   z 4..4.4, on top of the plate (a separate part)
 
-use <fillets3d.scad>
+// Round-Anything (MIT, polyround-LICENSE.txt): polyRoundExtrude builds an
+// extrusion with rounded top and bottom edges as a single polyhedron.
+use <polyround.scad>
 
 PLATE_DEPTH = 36.95;
 RAIL = 2;        // rail width
@@ -18,26 +20,44 @@ SKIRT_H = 0.2;   // one layer
 SKIRT_END = 2;   // skirt stops this far from each end, as a deburring start point
 SKIRT_OVERLAP = 1;  // skirt reaches this far under the rail so it fuses past the rounded edge
 
+// Edge rounding, mm. The top keeps the original's r = 1. The original rounded
+// the rail bottoms with r = 1 too; r = 0.5 leaves each rail standing on about
+// 1 mm of its 2 mm width at z = 0, widening to about 1.8 mm by z = 0.2.
+TOP_R = 1;
+RAIL_R = 0.5;
+// Segments per rounded edge. 15 matches the step count of the original's top
+// rounding; 8 gives the smaller rail radius about the same segment length.
+TOP_FN = 15;
+RAIL_FN = 8;
+// The rails reach this far up into the plate so the union fuses them. It must
+// stay below the plate's rounded band (z TOP - TOP_R and up), or the rails'
+// square tops would poke through the rounded top edge.
+RAIL_FUSE = 0.5;
+
+// rectangle footprint in Round-Anything's [x, y, corner radius] form; the
+// corners stay square (radius 0): only the top and bottom edges are rounded
+function rect_points(x0, y0, x1, y1) = [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]];
+
 module washer_body(width, hole) {
     difference() {
-        // Top edges keep the original r = 1 rounding. Rail bottoms get only
-        // r = 0.5 so they still stand on most of their 2 mm width.
-        // s = number of steps in each rounded edge: 15 matches the original's
-        // top rounding; 8 gives the smaller bottom radius the same step size
-        bottomFillet(b = 0, r = 0.5, s = 8)
-        topFillet(t = TOP, r = 1, s = 15)
-        translate([0, 0, PLATE])
         union() {
-            cube([width, PLATE_DEPTH, PLATE]);
-            translate([0, PLATE_DEPTH, -PLATE]) cube([width, RAIL, 2 * PLATE]);
-            translate([0, -RAIL, -PLATE]) cube([width, RAIL, 2 * PLATE]);
+            // the plate spans the rails' footprint too, so its rounded top
+            // edges run along the outside of the rails and across both ends
+            translate([0, 0, PLATE])
+                polyRoundExtrude(rect_points(0, -RAIL, width, PLATE_DEPTH + RAIL),
+                                 PLATE, r1 = TOP_R, r2 = 0, fn = TOP_FN);
+            // each rail is rounded on all four bottom edges
+            for (y0 = [-RAIL, PLATE_DEPTH])
+                polyRoundExtrude(rect_points(0, y0, width, y0 + RAIL),
+                                 PLATE + RAIL_FUSE, r1 = 0, r2 = RAIL_R, fn = RAIL_FN);
         }
-        // the hole is cut after rounding, as in the original; $fn = 96 makes it
-        // a smooth circle (the original's default ~17 facets made it a polygon)
+        // The hole is cut after the plate is built, as in the original, so its
+        // walls stay straight. $fn = 96 makes it a smooth circle (the
+        // original's default ~17 facets made it a polygon).
         translate([width / 2, PLATE_DEPTH / 2, TOP / 2])
             cylinder(d = hole, h = TOP + 2, center = true, $fn = 96);
     }
-    // skirts, added after rounding so the fillet doesn't eat them
+    // skirts: flat one-layer strips, added after the rounded body so they stay square
     translate([SKIRT_END, -SKIRT_OVERLAP, 0])
         cube([width - 2 * SKIRT_END, SKIRT_W + SKIRT_OVERLAP, SKIRT_H]);
     translate([SKIRT_END, PLATE_DEPTH - SKIRT_W, 0])

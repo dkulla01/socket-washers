@@ -96,9 +96,8 @@ It reads fonts from `fonts/`.
   labels instead of engraved ones, a different font, built-in skirts, shared
   support bars, smaller rail-bottom rounding, and corrected widths for
   whole-inch SAE sizes.
-- `fillets2d.scad` / `fillets3d.scad`: Kevin Gravier
-  ([mrkmg on Thingiverse](https://www.thingiverse.com/mrkmg/about)), after
-  Oskar Linde's [scad-utils](https://github.com/OskarLinde/scad-utils).
+- Edge rounding: [Round-Anything](https://github.com/Irev-Dev/Round-Anything)
+  by Kurt Hutten (IrevDev), MIT License.
 - M PLUS Rounded 1c: The M+ FONTS Project Authors, SIL Open Font License 1.1.
 
 ## License
@@ -115,7 +114,8 @@ Some files keep their own authors' terms:
 - `from_printables/` is the original generator and its libraries, kept
   unchanged for reference (CC BY-NC-SA 4.0, AutoCode3D; the fillet libraries
   are by Kevin Gravier).
-- `src/socket_washers/scad/fillets2d.scad` and `fillets3d.scad` are unchanged
-  copies of Kevin Gravier's libraries, with their attribution headers intact.
+- `src/socket_washers/scad/polyround.scad` is an unchanged copy of
+  Round-Anything's `polyround.scad` (commit `061fef7`), under the MIT License
+  (`src/socket_washers/scad/polyround-LICENSE.txt`).
 - `src/socket_washers/fonts/MPLUSRounded1c-Bold.ttf` is under the SIL Open Font
   License 1.1 (`src/socket_washers/fonts/OFL.txt`).

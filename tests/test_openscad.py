@@ -70,6 +70,17 @@ def test_render_washer_shape():
     area, _ = _section_area(body, 0.1)
     assert area >= 2 * (32.4 - 4) * 5
 
+    # rail bottoms are rounded (r = 0.5): just above the skirts, at z = 0.25,
+    # each rail is inset ~0.07 mm on every side, so the two rails' cross-section
+    # is ~120 mm² rather than the square-edged 2 * 2 * 32.4 = 129.6
+    area, _ = _section_area(body, 0.25)
+    assert area == pytest.approx(2 * (32.4 - 0.134) * (2 - 0.134), abs=1.0)
+
+    # top edges are rounded (r = 1): near the top the outline is inset ~1 mm
+    top = body.section(plane_origin=[0, 0, 3.99], plane_normal=[0, 0, 1])
+    (x0, y0, _), (x1, y1, _) = top.bounds
+    assert (x0, y0, x1, y1) == pytest.approx((0.95, -1.05, 31.45, 38.0), abs=0.1)
+
     # hole through the plate, ~11.2 across
     _, planar = _section_area(body, 3.0)
     holes = [i for poly in planar.polygons_full for i in poly.interiors]
