@@ -22,6 +22,7 @@
 - Layout: washer gap 2, row gap 3, bed margin 5; bed default 250 × 210.
 - Support part overrides: `perimeters = 1`, `bottom_solid_layers = 1`, `top_solid_layers = 2`.
 - Never name the user's printer model or personal details in committed files.
+- Every data table and non-obvious constant gets a comment saying what it is, its units, where its values came from, and why each entry is there. A reader should be able to tell what they're looking at from the code alone.
 - `from_printables/` is reference only; never modify it.
 
 ## Review Focus
@@ -113,20 +114,56 @@ def test_parse_sae_rejects(bad): ...
 - [ ] **Step 1: Write the failing tests.** These are the regression table, measured from the published STLs (tolerance 0.01):
 
 ```python
-PUBLISHED = [  # (drive, impact, size_mm, width)
-  ("1/4", False, 10, 16.00), ("1/4", False, 4, 15.00), ("1/4", False, 15, 21.00),
-  ("1/4", False, 9.525, 15.53), ("1/4", False, 14.2875, 20.29),
-  ("3/8", False, 10, 23.88), ("3/8", False, 16, 24.00), ("3/8", False, 21, 29.00),
-  ("3/8", False, 22, 32.40), ("3/8", False, 40, 50.40),
-  ("1/2", False, 16.66875, 24.67), ("1/2", False, 20.6375, 28.64),
-  ("1/2", False, 22.225, 32.62), ("1/2", False, 26.9875, 37.39), ("1/2", False, 41.275, 51.67),
-  ("3/8", True, 10, 26.27), ("3/8", True, 16, 26.40), ("3/8", True, 21, 31.40),
-  ("3/8", True, 22, 36.40), ("3/8", True, 40, 54.40), ("3/8", True, 22.225, 36.62),
-  ("3/4", False, 19.05, 33.00), ("3/4", False, 22.225, 34.23),
-  ("3/4", False, 26.9875, 38.99), ("3/4", False, 49.2125, 61.21),
+# Expected washer widths, measured from the published Printables STLs
+# (from_printables/examples/, not committed). Each row is
+# (drive, impact, socket size in mm, published washer width in mm).
+# Rows are picked to hit every branch of the width rule, not every file:
+# sockets below the drive's minimum width, the first size above it, the
+# last size below 22 mm, the first size at or above 22 mm, and the largest
+# published size.
+PUBLISHED = [
+    # 1/4" drive (min width 9, wall 3)
+    ("1/4", False, 4,       15.00),  # 4 mm: below min, clamps to 9 + 2*3
+    ("1/4", False, 9.525,   15.53),  # 3/8": just above min
+    ("1/4", False, 10,      16.00),  # 10 mm
+    ("1/4", False, 14.2875, 20.29),  # 9/16": largest SAE
+    ("1/4", False, 15,      21.00),  # 15 mm: largest metric
+    # 3/8" drive (min 15.875, wall 4 below 22 mm / 5.2 from 22 mm)
+    ("3/8", False, 10, 23.88),  # below min, clamps to 15.875 + 2*4
+    ("3/8", False, 16, 24.00),  # first size above min
+    ("3/8", False, 21, 29.00),  # last size with the small wall
+    ("3/8", False, 22, 32.40),  # first size with the large wall
+    ("3/8", False, 40, 50.40),  # largest metric
+    # 1/2" drive: the published "3/8 and 1/2" SAE set, so this also checks
+    # that 1/2" gives the same washers as 3/8"
+    ("1/2", False, 16.66875, 24.67),  # 21/32": first SAE size above min
+    ("1/2", False, 20.6375,  28.64),  # 13/16": last SAE size with the small wall
+    ("1/2", False, 22.225,   32.62),  # 7/8": first SAE size with the large wall
+    ("1/2", False, 26.9875,  37.39),  # 1 1/16": mixed fraction
+    ("1/2", False, 41.275,   51.67),  # 1 5/8": largest SAE
+    # 3/8" impact (min 15.875, wall 5.2 below 22 mm / 7.2 from 22 mm)
+    ("3/8", True, 10,     26.27),  # below min
+    ("3/8", True, 16,     26.40),  # first size above min
+    ("3/8", True, 21,     31.40),  # last size with the small wall
+    ("3/8", True, 22,     36.40),  # first size with the large wall
+    ("3/8", True, 22.225, 36.62),  # 7/8": SAE, large wall
+    ("3/8", True, 40,     54.40),  # largest metric
+    # 3/4" drive (min 21, wall 6)
+    ("3/4", False, 19.05,   33.00),  # 3/4": below min, clamps to 21 + 2*6
+    ("3/4", False, 22.225,  34.23),  # 7/8": first size above min
+    ("3/4", False, 26.9875, 38.99),  # 1 1/16"
+    ("3/4", False, 49.2125, 61.21),  # 1 15/16": largest
 ]
-# Known defects in the published files that we deliberately fix:
-FIXED = [("3/8", False, 25.4, 35.80), ("3/4", False, 25.4, 37.40), ("3/4", False, 50.8, 62.80)]
+# Published washers that are wrong, and the widths we produce instead.
+# The original generator read whole-inch sizes without a slash ("1", "2")
+# as millimetres, so those washers came out at the minimum width.
+# (The 9/32" and 11/32" 3/8" washers are also 0.5 mm off, from a stale run;
+# they aren't listed because the rule already gives the right width.)
+FIXED = [
+    ("3/8", False, 25.4, 35.80),  # 1": published 35.00
+    ("3/4", False, 25.4, 37.40),  # 1": published 33.00
+    ("3/4", False, 50.8, 62.80),  # 2": published 33.00
+]
 ```
   Also test `hole_diameter("1/4") == 6.15` and `hole_diameter("3/8") == 11.2`; that `check_impact` raises for 1/4 and 3/4 and passes for 3/8 and 1/2; and `socket_od("3/8", 22, False) == 32.4`.
 - [ ] **Step 2: Run** `uv run pytest tests/test_dims.py -v`. Expected: FAIL.
