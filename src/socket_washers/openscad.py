@@ -12,8 +12,8 @@ from typing import Literal
 import numpy as np
 import trimesh
 
-from .fonts import FontChoice, openscad_font_name, text_extent
-from .labels import LabelPlacement
+from socket_washers.fonts import FontChoice, openscad_font_name, text_extent
+from socket_washers.labels import LabelPlacement
 
 WASHER_SCAD = Path(__file__).parent / "scad" / "washer.scad"
 TEXT_HEIGHT = 0.4  # raised text: two 0.2 mm layers

@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .dims import HOLE_Y, PLATE_DEPTH, RAIL
+from socket_washers.dims import HOLE_Y, PLATE_DEPTH, RAIL
 
 LABEL_SIZE = 6.0  # OpenSCAD text size, same as the original generator
 FLAT_INSET = 1.0  # the top-edge rounding (r = 1) takes this much off every outer edge

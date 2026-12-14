@@ -11,10 +11,10 @@ from pathlib import Path
 
 import numpy as np
 
-from . import dims, openscad
-from .fonts import find_font, text_extent
-from .labels import LABEL_SIZE, place_labels
-from .layout import (
+from socket_washers import dims, openscad
+from socket_washers.fonts import find_font, text_extent
+from socket_washers.labels import LABEL_SIZE, place_labels
+from socket_washers.layout import (
     MAX_SUPPORT_WIDTH,
     check_support_gap,
     check_support_width,
@@ -24,8 +24,8 @@ from .layout import (
     support_bar,
     washer_offset,
 )
-from .sizes import parse_metric, parse_sae
-from .threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
+from socket_washers.sizes import parse_metric, parse_sae
+from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 
 # Washers per support-test row: enough that the bar spans washer-to-washer gaps
 # as it does in a real row, while five rows still fit one bed (two lines of rows).

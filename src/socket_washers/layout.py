@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import trimesh
 
-from .dims import HOLE_Y, PLATE_BOTTOM, RAIL, WASHER_DEPTH
+from socket_washers.dims import HOLE_Y, PLATE_BOTTOM, RAIL, WASHER_DEPTH
 
 WASHER_GAP = 2.0  # between washers in a row (the support bar spans it)
 ROW_GAP = 3.0  # between rows (and between support-test groups sharing a line)
