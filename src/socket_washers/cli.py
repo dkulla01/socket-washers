@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +13,7 @@ import numpy as np
 from socket_washers import dims, openscad
 from socket_washers.dims import SocketType
 from socket_washers.fonts import find_font, text_extent
-from socket_washers.labels import LABEL_SIZE, place_labels
+from socket_washers.label_text import TEXT_SIZE, place_text
 from socket_washers.layout import (
     MAX_SUPPORT_WIDTH,
     check_support_gap,
@@ -26,19 +25,12 @@ from socket_washers.layout import (
     washer_offset,
 )
 from socket_washers.sizes import parse_metric, parse_sae
+from socket_washers.washer import Washer
 from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 
 # Washers per support-test row: enough that the bar spans washer-to-washer gaps
 # as it does in a real row, while five rows still fit one bed (two lines of rows).
 SUPPORT_TEST_WASHERS = 3
-
-
-@dataclass(frozen=True)
-class Label:
-    text: str
-    width: float
-    socket_od: float | None  # None: no socket to keep the labels clear of
-    support_width: float
 
 
 def _positive_int(text: str) -> int:
@@ -79,17 +71,17 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _labels(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[list[Label], list[list[int]] | None]:
+def _washers(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[list[Washer], list[list[int]] | None]:
     """The washers to make, and (support test only) how they group into rows."""
     hole = dims.hole_diameter(args.drive)
     if args.support_test is not None:
         width = dims.washer_width(args.drive, 0, args.socket_type)
-        jobs: list[Label] = []
+        washers: list[Washer] = []
         groups = []
         for w in np.linspace(hole, MAX_SUPPORT_WIDTH, args.support_test):
-            groups.append(list(range(len(jobs), len(jobs) + SUPPORT_TEST_WASHERS)))
-            jobs += [Label(f"{w:.1f}", width, None, float(w))] * SUPPORT_TEST_WASHERS
-        return jobs, groups
+            groups.append(list(range(len(washers), len(washers) + SUPPORT_TEST_WASHERS)))
+            washers += [Washer(f"{w:.1f}", width, None, float(w))] * SUPPORT_TEST_WASHERS
+        return washers, groups
 
     support = args.support_width if args.support_width is not None else default_support_width(hole)
     try:
@@ -99,7 +91,7 @@ def _labels(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[
     except ValueError as e:
         parser.error(str(e))
     return [
-        Label(s.label, dims.washer_width(args.drive, s.mm, args.socket_type),
+        Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type),
             dims.socket_od(args.drive, s.mm, args.socket_type), support)
         for s in sizes
     ], None
@@ -115,15 +107,15 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(e))
     if args.purge_width < 0:
         parser.error("--purge-width can't be negative")
-    jobs, groups = _labels(args, parser)
+    washers, groups = _washers(args, parser)
     try:
-        return _run(args, jobs, groups)
+        return _run(args, washers, groups)
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
 
-def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | None) -> int:
+def _run(args: argparse.Namespace, washers: list[Washer], groups: list[list[int]] | None) -> int:
     font = find_font(args.font, Path.cwd() / "fonts")
     print(f"font: {font.family} {font.style} ({font.source}: {font.path})")
     exe = openscad.find_openscad(args.openscad)
@@ -132,7 +124,7 @@ def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | 
     hole = dims.hole_diameter(args.drive)
 
     # Lay out first, so a washer that can't fit fails before any rendering.
-    widths = [j.width for j in jobs]
+    widths = [w.width for w in washers]
     usable_width = args.print_bed_width - args.purge_width
     if groups is None:
         beds = stack_rows(fill_rows(widths, usable_width), widths, usable_width, args.print_bed_length)
@@ -144,12 +136,12 @@ def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | 
             beds = beds[:1]
 
     # Render each distinct washer once, in parallel.
-    keys = list(dict.fromkeys((j.text, j.width, j.socket_od) for j in jobs))
+    keys = list(dict.fromkeys((w.text, w.width, w.socket_od) for w in washers))
 
     def render(key):
-        label, width, od = key
-        tw, th = text_extent(font.path, label, LABEL_SIZE)
-        return openscad.render_washer(exe, backend, width, hole, label, font, place_labels(width, tw, th, od))
+        text, width, od = key
+        tw, th = text_extent(font.path, text, TEXT_SIZE)
+        return openscad.render_washer(exe, backend, width, hole, text, font, place_text(width, tw, th, od))
 
     with ThreadPoolExecutor() as pool:
         meshes = dict(zip(keys, pool.map(render, keys)))
@@ -163,15 +155,15 @@ def _run(args: argparse.Namespace, jobs: list[Label], groups: list[list[int]] | 
         for k, row in enumerate(bed.rows, start=1):
             parts = []
             for i, idx in enumerate(row.indices):
-                job = jobs[idx]
-                mesh = meshes[(job.text, job.width, job.socket_od)]
+                washer = washers[idx]
+                mesh = meshes[(washer.text, washer.width, washer.socket_od)]
                 dx, dy = washer_offset(row, i)
-                body, text = mesh.body.copy(), mesh.text.copy()
-                body.apply_translation([dx, dy, 0])
-                text.apply_translation([dx, dy, 0])
-                parts.append(Part(f"washer {job.text}", body, args.body_filament))
-                parts.append(Part(f"washer {job.text} text", text, args.text_filament))
-            bar = support_bar(row, jobs[row.indices[0]].support_width, args.support_gap)
+                body_mesh, text_mesh = mesh.body.copy(), mesh.text.copy()
+                body_mesh.apply_translation([dx, dy, 0])
+                text_mesh.apply_translation([dx, dy, 0])
+                parts.append(Part(f"washer {washer.text}", body_mesh, args.body_filament))
+                parts.append(Part(f"washer {washer.text} text", text_mesh, args.text_filament))
+            bar = support_bar(row, washers[row.indices[0]].support_width, args.support_gap)
             parts.append(Part("support", bar, args.body_filament, SUPPORT_SETTINGS))
             objects.append(Object3mf(f"row {k}", parts))
         if groups is None:

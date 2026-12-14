@@ -64,14 +64,14 @@ module washer_body(width, hole) {
         cube([width - 2 * SKIRT_END, SKIRT_W + SKIRT_OVERLAP, SKIRT_H]);
 }
 
-// Two labels: label 1 near the y = 0 rail, label 2 rotated 180 degrees near the
-// other rail, so the washer reads from either side.
-module washer_text(label, font, size, x1, y1, x2, y2, text_height) {
+// The label text, twice: text 1 near the y = 0 rail, text 2 rotated 180
+// degrees near the other rail, so the washer reads from either side.
+module washer_text(label_text, font, size, x1, y1, x2, y2, text_height) {
     translate([0, 0, TOP])
     linear_extrude(text_height) {
         translate([x1, y1])
-            text(label, size = size, font = font, halign = "center", valign = "center");
+            text(label_text, size = size, font = font, halign = "center", valign = "center");
         translate([x2, y2]) rotate(180)
-            text(label, size = size, font = font, halign = "center", valign = "center");
+            text(label_text, size = size, font = font, halign = "center", valign = "center");
     }
 }

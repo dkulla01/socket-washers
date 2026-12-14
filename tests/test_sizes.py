@@ -4,15 +4,15 @@ from socket_washers.sizes import Size, parse_metric, parse_sae
 
 
 @pytest.mark.parametrize(
-    "text,label,mm",
+    "arg,text,mm",
     [("10", "10", 10.0), ("5.5", "5.5", 5.5), ("40", "40", 40.0)],
 )
-def test_parse_metric(text, label, mm):
-    assert parse_metric(text) == Size(label, mm)
+def test_parse_metric(arg, text, mm):
+    assert parse_metric(arg) == Size(text, mm)
 
 
 @pytest.mark.parametrize(
-    "text,label,mm",
+    "arg,text,mm",
     [
         ("3/8", "3/8", 9.525),
         ("1", "1", 25.4),  # whole inches, never millimetres
@@ -22,9 +22,9 @@ def test_parse_metric(text, label, mm):
         ("7/8", "7/8", 22.225),
     ],
 )
-def test_parse_sae(text, label, mm):
-    size = parse_sae(text)
-    assert size.label == label
+def test_parse_sae(arg, text, mm):
+    size = parse_sae(arg)
+    assert size.text == text
     assert size.mm == pytest.approx(mm, abs=1e-6)
 
 

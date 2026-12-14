@@ -96,7 +96,7 @@ def washer_width(drive: str, size_mm: float, socket_type: SocketType) -> float:
 
 
 def socket_od(drive: str, size_mm: float, socket_type: SocketType) -> float:
-    """Rough socket outside diameter, used to keep labels out from under it."""
+    """Rough socket outside diameter, used to keep the label text out from under it."""
     return size_mm + 2 * wall(drive, size_mm, socket_type)
 
 

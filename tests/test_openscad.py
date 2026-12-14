@@ -6,7 +6,7 @@ import pytest
 from conftest import needs_openscad
 from socket_washers.dims import SocketType, hole_diameter, socket_od, washer_width
 from socket_washers.fonts import BUNDLED_FONT, FontChoice, find_font, text_extent
-from socket_washers.labels import LABEL_SIZE, LabelPlacement, place_labels
+from socket_washers.label_text import TEXT_SIZE, TextPlacement, place_text
 from socket_washers.openscad import (
     OpenScadError,
     backend_args,
@@ -15,7 +15,7 @@ from socket_washers.openscad import (
     washer_scad_source,
 )
 
-PLACE = LabelPlacement(6, 10, 1.35, 22.4, 35.6)
+PLACE = TextPlacement(6, 10, 1.35, 22.4, 35.6)
 
 
 def test_source_uses_posix_paths():
@@ -25,7 +25,7 @@ def test_source_uses_posix_paths():
     assert "\\" not in src
 
 
-def test_source_escapes_label():
+def test_source_escapes_text():
     font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
     src = washer_scad_source("text", 32.4, 11.2, 'a"b', font, PLACE)
     assert '"a\\"b"' in src
@@ -49,8 +49,8 @@ def test_render_washer_shape():
     exe = find_openscad(None)
     font = find_font(BUNDLED_FONT, Path("."), system_candidates=[])
     width = washer_width("3/8", 22, SocketType.STANDARD)  # 32.4
-    tw, th = text_extent(font.path, "22", LABEL_SIZE)
-    place = place_labels(width, tw, th, socket_od("3/8", 22, SocketType.STANDARD))
+    tw, th = text_extent(font.path, "22", TEXT_SIZE)
+    place = place_text(width, tw, th, socket_od("3/8", 22, SocketType.STANDARD))
     m = render_washer(exe, backend_args(exe), width, hole_diameter("3/8"), "22", font, place)
 
     body, text = m.body, m.text
@@ -113,7 +113,7 @@ def test_wrong_font_name_is_detected():
     # OpenSCAD silently substitutes its default font for a name it can't find
     exe = find_openscad(None)
     font = FontChoice(BUNDLED_FONT, "NoSuchFamily", "Bold", "--font")
-    tw, th = text_extent(font.path, "13", LABEL_SIZE)
-    place = place_labels(23.88, tw, th, None)
+    tw, th = text_extent(font.path, "13", TEXT_SIZE)
+    place = place_text(23.88, tw, th, None)
     with pytest.raises(OpenScadError, match="font"):
         render_washer(exe, backend_args(exe), 23.88, 11.2, "13", font, place)

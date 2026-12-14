@@ -21,7 +21,7 @@ _SAE = re.compile(r"(?:(?P<whole>\d+)(?:[- ](?P<num1>\d+)/(?P<den1>\d+))?|(?P<nu
 
 @dataclass(frozen=True)
 class Size:
-    label: str  # text printed on the washer
+    text: str  # printed on the washer
     mm: float  # socket size in millimetres
 
 

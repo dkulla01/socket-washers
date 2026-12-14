@@ -13,7 +13,7 @@ import numpy as np
 import trimesh
 
 from socket_washers.fonts import FontChoice, openscad_font_name, text_extent
-from socket_washers.labels import LabelPlacement
+from socket_washers.label_text import TextPlacement
 
 WASHER_SCAD = Path(__file__).parent / "scad" / "washer.scad"
 TEXT_HEIGHT = 0.4  # raised text: two 0.2 mm layers
@@ -34,7 +34,7 @@ INSTALL_HINT = (
 )
 
 
-# How far a rendered label may differ from the size fonttools predicts before
+# How far rendered text may differ from the size fonttools predicts before
 # we decide OpenSCAD drew it in some other font (it substitutes silently).
 FONT_CHECK_TOLERANCE = 0.05
 
@@ -93,9 +93,9 @@ def washer_scad_source(
     part: Literal["body", "text"],
     width: float,
     hole: float,
-    label: str,
+    text: str,
     font: FontChoice,
-    place: LabelPlacement,
+    place: TextPlacement,
     text_height: float = TEXT_HEIGHT,
 ) -> str:
     lines = [f"use <{WASHER_SCAD.as_posix()}>"]
@@ -104,7 +104,7 @@ def washer_scad_source(
     else:
         lines.insert(0, f"use <{font.path.as_posix()}>")
         lines.append(
-            f"washer_text({_scad_string(label)}, {_scad_string(openscad_font_name(font))}, "
+            f"washer_text({_scad_string(text)}, {_scad_string(openscad_font_name(font))}, "
             f"{place.size}, {place.x1}, {place.y1}, {place.x2}, {place.y2}, {text_height});"
         )
     return "\n".join(lines) + "\n"
@@ -134,27 +134,27 @@ def render_washer(
     backend: list[str],
     width: float,
     hole: float,
-    label: str,
+    text: str,
     font: FontChoice,
-    place: LabelPlacement,
+    place: TextPlacement,
 ) -> WasherMesh:
     def part(p: Literal["body", "text"]) -> trimesh.Trimesh:
-        return render_scad(openscad, backend, washer_scad_source(p, width, hole, label, font, place))
+        return render_scad(openscad, backend, washer_scad_source(p, width, hole, text, font, place))
 
-    text = part("text")
-    _check_font_used(text, label, font, place)
-    return WasherMesh(part("body"), text)
+    text_mesh = part("text")
+    _check_font_used(text_mesh, text, font, place)
+    return WasherMesh(part("body"), text_mesh)
 
 
-def _check_font_used(text: trimesh.Trimesh, label: str, font: FontChoice, place: LabelPlacement) -> None:
-    """Compare label 1's rendered size with the font's own metrics."""
-    v = text.vertices
-    first = v[v[:, 1] < (place.y1 + place.y2) / 2]  # label 1 is the one near y = 0
+def _check_font_used(text_mesh: trimesh.Trimesh, text: str, font: FontChoice, place: TextPlacement) -> None:
+    """Compare text 1's rendered size with the font's own metrics."""
+    v = text_mesh.vertices
+    first = v[v[:, 1] < (place.y1 + place.y2) / 2]  # text 1 is the one near y = 0
     got_w, got_h = np.ptp(first[:, 0]), np.ptp(first[:, 1])
-    want_w, want_h = text_extent(font.path, label, place.size)
+    want_w, want_h = text_extent(font.path, text, place.size)
     if abs(got_w - want_w) > FONT_CHECK_TOLERANCE * want_w or abs(got_h - want_h) > FONT_CHECK_TOLERANCE * want_h:
         raise OpenScadError(
-            f"OpenSCAD didn't draw the labels in {openscad_font_name(font)!r} from {font.path} "
+            f"OpenSCAD didn't draw the label text in {openscad_font_name(font)!r} from {font.path} "
             "(it substitutes another font when the name doesn't match); "
             "check the font's family and style names"
         )
