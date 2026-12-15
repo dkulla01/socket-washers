@@ -261,6 +261,11 @@ def _print_purge_tower_spot(args: argparse.Namespace, plan: Plan) -> None:
         )
 
 
+def _count(n: int, noun: str) -> str:
+    """ "1 row", "2 rows"."""
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
 def _mesh_key(w: Washer) -> tuple[str, float]:
     """What a washer's geometry depends on: washers with the same key share one
     render."""
@@ -325,7 +330,8 @@ def _write(
         path = args.output / name
         write_prusa_3mf(path, objects)
         washer_count = sum(len(row.items) for row in bed.rows)
-        print(f"wrote {path} ({len(bed.rows)} rows, {washer_count} washers)")
+        rows = len(bed.rows)
+        print(f"wrote {path} ({_count(rows, 'row')}, {_count(washer_count, 'washer')})")
 
 
 if __name__ == "__main__":
