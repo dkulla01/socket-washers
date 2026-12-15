@@ -64,6 +64,9 @@ def test_roundtrip_objects_and_parts(tmp_path):
     assert support["perimeters"] == "1"
     assert support["bottom_solid_layers"] == "1"
     assert support["top_solid_layers"] == "2"
+    # or the profile's minimum shell thickness adds layers back
+    assert support["bottom_solid_min_thickness"] == "0"
+    assert support["top_solid_min_thickness"] == "0"
 
     loaded = trimesh.load_scene(path)
     total = sum(len(g.vertices) for g in loaded.geometry.values())

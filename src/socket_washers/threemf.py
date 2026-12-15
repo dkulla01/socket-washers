@@ -22,6 +22,11 @@ SUPPORT_SETTINGS = {
     "bottom_solid_layers": "1",  # it just has to stick to the bed
     # a closed, flat top for the plate's first layer to land on
     "top_solid_layers": "2",
+    # Prusa's print profiles also set a minimum solid thickness (bottom 0.5 mm,
+    # top 0.7 mm), which adds layers beyond the counts above: 3 at the bottom and
+    # 4 at the top with 0.2 mm layers. 0 turns the minimums off for the bar.
+    "bottom_solid_min_thickness": "0",
+    "top_solid_min_thickness": "0",
 }
 
 
