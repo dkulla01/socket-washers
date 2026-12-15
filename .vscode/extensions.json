@@ -1,0 +1,7 @@
+{
+  // ms-python.python brings Pylance, which type-checks with pyright using
+  // [tool.pyright] in pyproject.toml. Ruff replaces flake8, and pyright
+  // replaces mypy.
+  "recommendations": ["charliermarsh.ruff", "ms-python.python"],
+  "unwantedRecommendations": ["ms-python.flake8", "ms-python.mypy-type-checker"]
+}

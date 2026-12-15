@@ -1,0 +1,50 @@
+[project]
+name = "socket-washers"
+version = "0.1.0"
+description = "TrackTwist socket-organizer washers with raised two-colour labels, packed onto print beds with shared break-away supports"
+requires-python = ">=3.14"
+license = "CC-BY-NC-SA-4.0"
+license-files = ["LICENSE", "src/socket_washers/fonts/OFL.txt"]
+dependencies = [
+    "fonttools>=4.69.1",
+    "numpy>=2.5.5",
+    "trimesh>=5.2.5",
+]
+
+[project.scripts]
+socket-washers = "socket_washers.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "lxml>=6.2.1",
+    "networkx>=3.7",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "rtree>=1.4.1",
+    "ruff>=0.17.7",
+    "scipy>=1.18.1",
+    "shapely>=2.2.0",
+]
+
+[tool.ruff]
+line-length = 88  # Ruff's and black's default
+src = ["src", "tests"]  # so imports of socket_washers and conftest sort as first-party
+# from_printables/: the original generator, kept unchanged. docs/: design
+# records, whose code samples Ruff would otherwise reformat.
+extend-exclude = ["from_printables", "docs"]
+
+[tool.ruff.lint]
+# pycodestyle errors and warnings (E, W; including E501 line length, which the
+# formatter can't fix in long strings and comments), pyflakes (F), and import
+# sorting (I)
+select = ["E", "W", "F", "I"]
+
+# Type checking. Pyright is the checker Pylance runs in VS Code, so this table
+# sets both the editor squiggles and `uv run pyright`.
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "standard"  # pyright's CLI default; Pylance's own default is "off"

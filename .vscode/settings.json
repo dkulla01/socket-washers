@@ -1,0 +1,48 @@
+{
+  // Shared project settings: Ruff formats and lints, using [tool.ruff] in
+  // pyproject.toml. Personal settings belong in your user settings instead.
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports.ruff": "explicit"
+    }
+  },
+  // Ruff replaces flake8 here; flake8 can't read pyproject.toml and would
+  // report against its own defaults (79-character lines)
+  "flake8.enabled": false,
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  // Code Spell Checker. The original generator and vendored libraries aren't
+  // ours to correct.
+  "cSpell.ignorePaths": ["from_printables/**", "**/vendor/**"],
+  // Words the dictionaries don't know but are spelled right
+  "cSpell.words": [
+    // Tools, libraries and file formats
+    "appimage", "asciistl", "charliermarsh", "creativecommons", "fontconfig",
+    "fonttools", "ghcr", "libegl", "libfontconfig", "libfuse", "libglib",
+    "libharfbuzz", "libopengl", "lxml", "mypy", "networkx", "openscad",
+    "openxmlformats", "petg", "polyround", "prusa", "prusaslicer", "pycodestyle",
+    "pyflakes", "pylance", "pyright", "rtree", "scipy", "slic", "squashfs",
+    "trimesh", "winget",
+    // Python standard library and library API names
+    "capsys", "etree", "findall", "fromkeys", "fromstring", "iterdir", "linspace",
+    "metavar", "nargs", "pathsep", "quoteattr", "readouterr", "saxutils", "setenv",
+    "skipif", "writestr",
+    // Fonts: file names, font tables and glyph names
+    "arlrdbd", "cmap", "gname", "hmtx", "mplus", "mplusrounded", "notdef",
+    "textmetrics",
+    // OpenSCAD text() arguments
+    "halign", "valign",
+    // 3MF XML: attributes, and namespaces read after a leading digit
+    // ("3dmodel", "3dmanufacturing")
+    "dmanufacturing", "dmodel", "firstid", "lastid", "objectid",
+    // This project's names and abbreviations
+    "coords", "deburring", "nums", "objs", "outdir", "threemf", "torx",
+    "unrunnable", "xmax", "xmin", "ymax", "ymin",
+    // British spellings used in the project
+    "centre", "centred", "centres", "colour", "colours", "labelled", "licence",
+    "millimetres", "parallelise",
+    // People credited in the README
+    "gravier", "hutten", "irev"
+  ]
+}

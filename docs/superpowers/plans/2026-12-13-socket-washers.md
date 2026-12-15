@@ -315,7 +315,7 @@ x2 = width - x1
   `@dataclass class Object3mf: name: str; parts: list[Part]`;
   `SUPPORT_SETTINGS = {"perimeters": "1", "bottom_solid_layers": "1", "top_solid_layers": "2"}`;
   `write_prusa_3mf(path: Path, objects: list[Object3mf]) -> None`.
-- Format: extend `stl_inlay.py (sibling stl_inlay project)` (`write_prusa_3mf`) to several objects. Each object gets one `<object id=N>` mesh holding all its parts' triangles, plus a `<build><item objectid=N/>` for each object. In `Metadata/Slic3r_PE_model.config`, each `<object id=N>` carries the name metadata and one `<volume firstid lastid>` per part, with `name`, `volume_type=ModelPart`, `extruder`, and one `<metadata type="volume" key=K value=V/>` per entry in `part.settings`. Triangle ids restart at 0 for each object. Coordinates are written as-is (bed coordinates).
+- Format: extend `write_prusa_3mf` in the sibling stl_inlay project (`stl_inlay.py`) to several objects. Each object gets one `<object id=N>` mesh holding all its parts' triangles, plus a `<build><item objectid=N/>` for each object. In `Metadata/Slic3r_PE_model.config`, each `<object id=N>` carries the name metadata and one `<volume firstid lastid>` per part, with `name`, `volume_type=ModelPart`, `extruder`, and one `<metadata type="volume" key=K value=V/>` per entry in `part.settings`. Triangle ids restart at 0 for each object. Coordinates are written as-is (bed coordinates).
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_roundtrip_objects_and_parts`: write 2 objects (2 boxes + 1 box), then:
@@ -406,7 +406,7 @@ x2 = width - x1
   - Install a pinned OpenSCAD nightly AppImage: pick the current x86_64 file from `https://files.openscad.org/snapshots/` and pin its URL in an `ARG`. Run `--appimage-extract` into `/opt/openscad` and symlink `/usr/local/bin/openscad` to `squashfs-root/AppRun`.
   - Install the runtime libs it needs (`libfuse2` is not needed after extraction; add `libgl1 libglib2.0-0 libfontconfig1` as required).
 - [ ] **Step 2: Write `devcontainer.json`.**
-  - Follow `the sibling stl_inlay project's .devcontainer/devcontainer.json`: a separate `.venv` volume, `UV_LINK_MODE=copy`, and `postCreateCommand` `sudo chown vscode:vscode .venv && uv sync --locked`.
+  - Follow the sibling stl_inlay project's `.devcontainer/devcontainer.json`: a separate `.venv` volume, `UV_LINK_MODE=copy`, and `postCreateCommand` `sudo chown vscode:vscode .venv && uv sync --locked`.
   - No font mounts: fonts come from `fonts/`.
 - [ ] **Step 3: Verify.**
   - `docker build .devcontainer` succeeds, and `docker run --rm <image> openscad --version` prints the pinned version.

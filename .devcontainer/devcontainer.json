@@ -1,0 +1,26 @@
+{
+  "name": "socket-washers",
+  "build": { "dockerfile": "Dockerfile" },
+
+  // The project folder is shared with the host, but a host .venv holds host
+  // binaries. Give the container its own .venv in a Docker volume mounted on top.
+  "mounts": ["source=socket-washers-venv,target=${containerWorkspaceFolder}/.venv,type=volume"],
+
+  "containerEnv": {
+    // .venv is on a different filesystem from uv's cache, so hardlinks won't work
+    "UV_LINK_MODE": "copy"
+  },
+
+  // New volumes are owned by root; hand it to the vscode user, then install
+  // exactly what uv.lock says. Fonts come from the project's fonts/ folder.
+  "postCreateCommand": "sudo chown vscode:vscode .venv && uv sync --locked",
+
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "ms-python.vscode-pylance", "charliermarsh.ruff"],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+      }
+    }
+  }
+}
