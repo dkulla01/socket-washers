@@ -97,6 +97,24 @@ def test_purge_width_narrows_rows(tmp_path, stub):
     assert sum(p.name.endswith("text") for p in objects[0].parts) == 7
 
 
+def test_purge_tower_behind_washers(tmp_path, stub, capsys):
+    # 4 full rows on the default 210 mm bed leave y 180.8 to 205: 24 mm
+    assert run(tmp_path, "--metric", *["10"] * 36) == 0
+    assert "behind the washers, within y 181 to 205 mm" in capsys.readouterr().out
+
+
+def test_purge_tower_too_deep_for_back_strip(tmp_path, stub, capsys):
+    # a 200 mm bed still holds 4 rows but leaves only 195 - 180.8 = 14 mm
+    assert run(tmp_path, "--metric", *["10"] * 36, "--print-bed-length", "200") == 0
+    out = capsys.readouterr().out
+    assert "only 14 mm is free" in out and "--purge-width" in out
+
+
+def test_purge_width_strip_reported(tmp_path, stub, capsys):
+    assert run(tmp_path, "--metric", "10", "--purge-width", "60") == 0
+    assert "within x 190 to 250 mm" in capsys.readouterr().out
+
+
 def test_bed_split_filenames(tmp_path, stub):
     # 4 rows of 9 fit one bed, so 40 washers need two
     assert run(tmp_path, "--metric", *["10"] * 40) == 0

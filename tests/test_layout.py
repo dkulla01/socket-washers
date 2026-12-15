@@ -3,6 +3,7 @@ import pytest
 from socket_washers.layout import (
     Row,
     RowBuilder,
+    back_strip,
     check_support_width,
     default_support_width,
     fill_rows,
@@ -68,6 +69,18 @@ def test_row_too_deep_raises():
 def test_row_too_long_raises():
     with pytest.raises(ValueError, match="row"):
         stack_rows([row(*[W] * 11)], 250, 210)
+
+
+def test_back_strip():
+    # 6 rows on a 210 mm bed: 4 lines on bed 1, 2 on bed 2. The full bed's last
+    # line starts at y 136.85 and ends at 177.8; 3 mm gap, then up to 205.
+    beds = stack_rows([row(W) for _ in range(6)], 250, 210)
+    assert back_strip(beds, 210) == pytest.approx((180.8, 205))
+
+
+def test_back_strip_one_line():
+    beds = stack_rows([row(W)], 250, 210)
+    assert back_strip(beds, 210) == pytest.approx((5 + 40.95 + 3, 205))
 
 
 def test_support_bar_dims():

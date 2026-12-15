@@ -17,7 +17,9 @@ from socket_washers.fonts import find_font, text_extent
 from socket_washers.label_text import TEXT_SIZE, place_text
 from socket_washers.layout import (
     MAX_SUPPORT_WIDTH,
+    PURGE_TOWER_DEPTH,
     Bed,
+    back_strip,
     check_support_gap,
     check_support_width,
     default_support_width,
@@ -155,7 +157,9 @@ def _file_tag(args: argparse.Namespace) -> str:
     return f"{drive}-drive{socket}"
 
 
-def _usable_bed_width(args: argparse.Namespace) -> float:
+def _layout_width(args: argparse.Namespace) -> float:
+    """The part of the bed's width given to washers: all of it but the
+    --purge-width strip on the right."""
     return args.print_bed_width - args.purge_width
 
 
@@ -177,8 +181,9 @@ def _sizes_plan(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Pl
         Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type), support)
         for s in sizes
     ]
-    bed_width = _usable_bed_width(args)
-    beds = stack_rows(fill_rows(washers, bed_width), bed_width, args.print_bed_length)
+    layout_width = _layout_width(args)
+    rows = fill_rows(washers, layout_width)
+    beds = stack_rows(rows, layout_width, args.print_bed_length)
     system = "metric" if args.metric else "sae"
     names = [f"{system}-{_file_tag(args)}-bed{n}.3mf" for n in range(1, len(beds) + 1)]
     return Plan(washers, beds, names)
@@ -196,7 +201,7 @@ def _support_test_plan(args: argparse.Namespace) -> Plan:
         for _ in range(SUPPORT_TEST_WASHERS)
     ]
     rows = split_rows(washers, SUPPORT_TEST_WASHERS)
-    beds = stack_rows_side_by_side(rows, _usable_bed_width(args), args.print_bed_length)
+    beds = stack_rows_side_by_side(rows, _layout_width(args), args.print_bed_length)
     if len(beds) > 1:
         dropped = sum(len(b.rows) for b in beds[1:])
         print(
@@ -231,10 +236,29 @@ def main(argv: list[str] | None = None) -> int:
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if args.purge_width > 0:
-        x0, x1 = _usable_bed_width(args), args.print_bed_width
-        print(f"purge tower: keep it within x {x0:.0f} to {x1:.0f} mm")
+    _print_purge_tower_spot(args, plan)
     return 0
+
+
+def _print_purge_tower_spot(args: argparse.Namespace, plan: Plan) -> None:
+    """Say where the purge tower can go: the --purge-width strip if there is one,
+    otherwise the empty strip behind the washers, if it's deep enough."""
+    if args.purge_width > 0:
+        x0, x1 = _layout_width(args), args.print_bed_width
+        print(f"purge tower: keep it within x {x0:.0f} to {x1:.0f} mm")
+        return
+    y0, y1 = back_strip(plan.beds, args.print_bed_length)
+    depth = max(0.0, y1 - y0)
+    if depth >= PURGE_TOWER_DEPTH:
+        print(
+            f"purge tower: put it behind the washers, within y {y0:.0f} to {y1:.0f} mm"
+        )
+    else:
+        print(
+            f"purge tower: only {depth:.0f} mm is free behind the washers and it "
+            f"needs about {PURGE_TOWER_DEPTH:.0f}; use --purge-width to keep a strip "
+            "clear on the right"
+        )
 
 
 def _mesh_key(w: Washer) -> tuple[str, float]:

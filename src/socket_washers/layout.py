@@ -28,6 +28,10 @@ MAX_SUPPORT_GAP = 1.0
 SKIRT_W = 5.0  # skirt width inboard of each rail (matches washer.scad)
 # Widest bar that still clears both skirts: 36.95 - 2*(5 + 0.4) = 26.15
 MAX_SUPPORT_WIDTH = round((HOLE_Y - SKIRT_W - XY_CLEARANCE) * 2, 3)
+# Depth (y) PrusaSlicer's purge tower takes, brim included, with one colour
+# change per layer. Measured by slicing a bed of washers. Used to say whether
+# the tower fits in the empty strip behind the washers.
+PURGE_TOWER_DEPTH = 20.0
 
 
 @dataclass(frozen=True)
@@ -77,8 +81,10 @@ class Bed:
         return [row for line in self.lines for row in line.rows]
 
 
-def _usable_width(bed_width: float) -> float:
-    return bed_width - 2 * BED_MARGIN
+def _printable_width(layout_width: float) -> float:
+    """The width washers may actually cover: the layout width less BED_MARGIN on
+    each side."""
+    return layout_width - 2 * BED_MARGIN
 
 
 class RowBuilder:
@@ -107,9 +113,9 @@ class RowBuilder:
         return Row(list(self._items))
 
 
-def fill_rows(washers: list[Washer], bed_width: float) -> list[Row]:
+def fill_rows(washers: list[Washer], layout_width: float) -> list[Row]:
     """Split washers into rows as long as the bed width allows, keeping their order."""
-    usable = _usable_width(bed_width)
+    usable = _printable_width(layout_width)
     rows: list[Row] = []
     builder = RowBuilder(usable)
     for i, w in enumerate(washers, start=1):
@@ -140,16 +146,20 @@ def _lines_per_bed(bed_length: float) -> int:
 
 class BedsBuilder:
     """Builds beds front to back: each new line goes behind the last one, on a new
-    bed when the current bed is full."""
+    bed when the current bed is full.
 
-    def __init__(self, bed_width: float, bed_length: float):
-        self._bed_width = bed_width
+    layout_width: the part of the bed's width given to washers, from x = 0 (the
+    bed less any --purge-width strip; BED_MARGIN is taken off both sides of it).
+    """
+
+    def __init__(self, layout_width: float, bed_length: float):
+        self._layout_width = layout_width
         self._lines_per_bed = _lines_per_bed(bed_length)  # raises if none fit
         self._beds: list[Bed] = []
 
     def add_line(self, row: Row) -> None:
         """Start a new line holding `row`, at the left edge."""
-        length, usable = row.x1 - row.x0, _usable_width(self._bed_width)
+        length, usable = row.x1 - row.x0, _printable_width(self._layout_width)
         if length > usable:
             raise ValueError(
                 f"a row is {length:.1f} mm long; "
@@ -168,7 +178,7 @@ class BedsBuilder:
             return False
         length = row.x1 - row.x0
         last_row = self._beds[-1].lines[-1].rows[-1]
-        return last_row.x1 + ROW_GAP + length <= self._bed_width - BED_MARGIN
+        return last_row.x1 + ROW_GAP + length <= self._layout_width - BED_MARGIN
 
     def add_to_last_line(self, row: Row) -> None:
         """Put `row` to the right of the last line's rows, ROW_GAP after them."""
@@ -183,12 +193,21 @@ class BedsBuilder:
         return len(bed.lines) < self._lines_per_bed
 
 
-def stack_rows(rows: list[Row], bed_width: float, bed_length: float) -> list[Bed]:
+def stack_rows(rows: list[Row], layout_width: float, bed_length: float) -> list[Bed]:
     """Each row on its own line, front to back, starting a new bed when one fills up."""
-    builder = BedsBuilder(bed_width, bed_length)
+    builder = BedsBuilder(layout_width, bed_length)
     for row in rows:
         builder.add_line(row)
     return builder.build()
+
+
+def back_strip(beds: list[Bed], bed_length: float) -> tuple[float, float]:
+    """(y0, y1): the strip across the back of every bed that no washer reaches,
+    from ROW_GAP behind the deepest line to BED_MARGIN from the back edge. The
+    fullest bed decides it, since every bed starts its lines at the same y."""
+    line_ys = [line.y for bed in beds for line in bed.lines]
+    y0 = max(line_ys) + WASHER_DEPTH + ROW_GAP if line_ys else BED_MARGIN
+    return y0, bed_length - BED_MARGIN
 
 
 def default_support_width(hole: float) -> float:

@@ -19,11 +19,11 @@ def split_rows(washers: list[Washer], per_row: int) -> list[Row]:
 
 
 def stack_rows_side_by_side(
-    rows: list[Row], bed_width: float, bed_length: float
+    rows: list[Row], layout_width: float, bed_length: float
 ) -> list[Bed]:
     """Like layout.stack_rows, but short rows share a line, left to right, ROW_GAP
     apart."""
-    builder = BedsBuilder(bed_width, bed_length)
+    builder = BedsBuilder(layout_width, bed_length)
     for row in rows:
         if builder.fits_on_last_line(row):
             builder.add_to_last_line(row)

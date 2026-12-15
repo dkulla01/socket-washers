@@ -47,7 +47,7 @@ Files are written to `out/`, named like `metric-3-8-drive-bed1.3mf`.
 | `--drive {1/4,3/8,1/2,3/4}` | `3/8` | 3/8" and 1/2" use the same washers |
 | `--impact` | off | wider washers for impact sockets (3/8" and 1/2" only) |
 | `--print-bed-width`, `--print-bed-length` | 250, 210 | mm |
-| `--purge-width MM` | 0 | keep a strip this wide clear on the right of the bed for the purge tower |
+| `--purge-width MM` | 0 | keep a strip this wide clear on the right of the bed for the purge tower, when it doesn't fit behind the washers |
 | `--body-filament N`, `--text-filament N` | 1, 2 | filament numbers for the washer (and support) and for the text |
 | `--support-width MM` | hole + 4 | width of the support bar, from the hole diameter up to 26.15 mm |
 | `--support-gap MM` | 0.2 | air gap between the support bar and the plate |
@@ -70,7 +70,9 @@ at small sizes. The first of these that exists is used, and the run prints which
 - 0.2 mm layers, so the 0.2 mm support gap and the 0.4 mm text line up with layers.
 - Turn PrusaSlicer's own supports **off**; the support bars are part of the model.
 - Check the filament numbers match your MMU slots (body colour on 1, black on 2 by default).
-- With `--purge-width`, place the purge tower in the free strip on the right. In
+- Purge tower: each run prints where it fits. Usually that's the empty strip
+  behind the last row (about 24 mm deep on a 210 mm bed). If that's too shallow,
+  rerun with `--purge-width` to keep a strip clear on the right instead. In
   Print Settings → Multiple Extruders → Wipe tower you can narrow it and rotate it 90°.
 - Printed in PETG, which bridges well. If the plate sags between the rails and
   the bar, print `--support-test` and choose a wider `--support-width`.
