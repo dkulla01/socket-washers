@@ -5,17 +5,20 @@ Makes the rectangular washers for the TrackTwist socket organizer
 **raised** size labels instead of engraved ones, ready to print text-side-up in
 two colours.
 
-- Washers are packed side by side in rows that fit your print bed. Each row
-  sits on one shared, break-away **support bar** under the plates and holes.
+- Each washer carries its own supports: two small **break-away feet** under the
+  plate, one each side of the hole, stopping one layer below it so they snap
+  off. The plate's bottom three layers are stepped around the hole so every
+  bridge lands on something solid.
 - Each washer has a thin built-in **skirt** inside each rail for bed adhesion.
   Trim it with a deburring tool; it stops 2 mm short of each end so there's a
   corner to start from.
 - Labels are raised 0.4 mm (two 0.2 mm layers) and are a separate part on their
   own filament. The text is the only thing above the top of the washer, so
   each print has exactly **one filament change**.
-- Output is one PrusaSlicer 3MF per bed. Each row is one object whose parts are
-  the washer bodies, their text and the support bar, with filaments and the
-  support's settings already assigned.
+- Output is one PrusaSlicer 3MF per washer, in a new folder per run. Each is
+  one object whose parts are the body, the text and the feet, with filaments
+  and the feet's settings already assigned. Drag them into the slicer and
+  press Arrange: nothing depends on your bed size.
 
 ## Install
 
@@ -35,24 +38,23 @@ available.
 uv run socket-washers --metric 8 10 12 13 14 17 19
 uv run socket-washers --sae 3/8 7/16 1/2 9/16 1-1/16
 uv run socket-washers --sae 1/4 5/16 --drive 1/4
-uv run socket-washers --metric 10 13 22 --impact
-uv run socket-washers --support-test
+uv run socket-washers --metric 10 13 22 --impact --name impact-set
 ```
 
-Files are written to `out/`, named like `metric-3-8-drive-bed1.3mf`.
+Each run writes into a new folder under `out/`: `--name` if you give one,
+otherwise the date, time and what was made, such as
+`out/2026-12-16-0905-metric-3-8-drive/`. Inside there's one file per washer,
+named after its label: `10.3mf`, `7-16.3mf`, `1-1-16.3mf`. A run never writes
+into an existing folder.
 
 | Option | Default | |
 |---|---|---|
 | `--metric SIZE...` / `--sae SIZE...` | | socket sizes; SAE is always inches (`1` means 1"). Write mixed fractions as `1-1/16` or `"1 1/16"` |
 | `--drive {1/4,3/8,1/2,3/4}` | `3/8` | 3/8" and 1/2" use the same washers |
 | `--impact` | off | wider washers for impact sockets (3/8" and 1/2" only) |
-| `--print-bed-width`, `--print-bed-length` | 250, 210 | mm |
-| `--purge-width MM` | 0 | keep a strip this wide clear on the right of the bed for the purge tower, when it doesn't fit behind the washers |
-| `--body-filament N`, `--text-filament N` | 1, 2 | filament numbers for the washer (and support) and for the text |
-| `--support-width MM` | hole + 4 | width of the support bar, from the hole diameter up to 26.15 mm |
-| `--support-gap MM` | 0.2 | air gap between the support bar and the plate |
-| `--support-test [N]` | 5 rows | calibration print: N rows with support bars from the narrowest to the widest; each washer's label is its row's bar width |
-| `--font PATH`, `--openscad PATH`, `-o DIR` | | |
+| `--body-filament N`, `--text-filament N` | 1, 2 | filament numbers for the washer (and its feet) and for the text |
+| `--name NAME` | date, time and what was made | this run's folder under `-o` |
+| `--font PATH`, `--openscad PATH`, `-o DIR` | | `-o` is the parent of the run folders (default `out`) |
 
 ### Font
 
@@ -67,15 +69,15 @@ at small sizes. The first of these that exists is used, and the run prints which
 
 ### Slicing
 
-- 0.2 mm layers, so the 0.2 mm support gap and the 0.4 mm text line up with layers.
-- Turn PrusaSlicer's own supports **off**; the support bars are part of the model.
+- 0.2 mm layers, so the 0.2 mm feet gap, the stepped underside and the 0.4 mm
+  text line up with layers.
+- Turn PrusaSlicer's own supports **off**; the feet are part of the model.
+- Drag the run's 3MFs into PrusaSlicer and press Arrange (A); it places the
+  purge tower too.
 - Check the filament numbers match your MMU slots (body colour on 1, black on 2 by default).
-- Purge tower: each run prints where it fits. Usually that's the empty strip
-  behind the last row (about 24 mm deep on a 210 mm bed). If that's too shallow,
-  rerun with `--purge-width` to keep a strip clear on the right instead. In
-  Print Settings → Multiple Extruders → Wipe tower you can narrow it and rotate it 90°.
-- Printed in PETG, which bridges well. If the plate sags between the rails and
-  the bar, print `--support-test` and choose a wider `--support-width`.
+- The feet are sliced with minimal settings (one perimeter, one bottom layer,
+  two top layers). Snap them off after printing.
+- Printed in PETG, which bridges well.
 
 ## Development
 
@@ -104,8 +106,8 @@ It reads fonts from `fonts/`.
 - Washer design and the original generator: AutoCode3D,
   [TrackTwist socket holder organizer, Printables model 680228](https://www.printables.com/model/680228),
   licensed CC BY-NC-SA 4.0. This project adapts that design: raised two-colour
-  labels instead of engraved ones, a different font, built-in skirts, shared
-  support bars, smaller rail-bottom rounding, and corrected widths for
+  labels instead of engraved ones, a different font, built-in skirts,
+  break-away feet, smaller rail-bottom rounding, and corrected widths for
   whole-inch SAE sizes.
 - Edge rounding: [Round-Anything](https://github.com/Irev-Dev/Round-Anything)
   by Kurt Hutten (IrevDev), MIT License.

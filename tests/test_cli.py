@@ -1,3 +1,5 @@
+import os
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -6,11 +8,12 @@ import trimesh
 from conftest import needs_openscad
 from socket_washers import cli, openscad
 from socket_washers.openscad import OpenScadError, WasherMesh
+from socket_washers.threemf import SUPPORT_SETTINGS
 
 
 @pytest.fixture
 def stub(monkeypatch):
-    """Fake OpenSCAD: every washer renders as two boxes. Records render calls
+    """Fake OpenSCAD: every washer renders as three boxes. Records render calls
     and the objects written to each 3MF."""
     calls, written = [], {}
 
@@ -18,7 +21,8 @@ def stub(monkeypatch):
         calls.append(label)
         body = trimesh.creation.box(extents=[width, 40.95, 4])
         text = trimesh.creation.box(extents=[5, 5, 0.4])
-        return WasherMesh(body, text)
+        feet = trimesh.creation.box(extents=[4, 13.2, 1.8])
+        return WasherMesh(body, text, feet)
 
     real_write = cli.write_prusa_3mf
 
@@ -58,115 +62,102 @@ def test_bad_size_rejected(tmp_path, stub):
     assert e.value.code == 2
 
 
-def test_support_width_out_of_range(tmp_path, stub):
-    with pytest.raises(SystemExit) as e:
-        run(tmp_path, "--metric", "10", "--support-width", "30")
-    assert e.value.code == 2
-
-
-def test_duplicates_render_once(tmp_path, stub):
-    calls, written = stub
-    assert run(tmp_path, "--metric", "10", "10") == 0
-    assert calls == ["10"]
-    (objects,) = written.values()
-    names = [p.name for o in objects for p in o.parts]
-    assert names.count("washer 10") == 2 and names.count("washer 10 text") == 2
-
-
-def test_parts_and_filaments(tmp_path, stub):
+def test_one_file_per_washer(tmp_path, stub):
     _, written = stub
-    run(tmp_path, "--metric", "10", "--body-filament", "3", "--text-filament", "5")
-    (objects,) = written.values()
-    assert [(p.name, p.extruder) for p in objects[0].parts] == [
+    assert run(tmp_path, "--sae", "7/16", "1 1/16", "--name", "run") == 0
+    assert sorted(os.listdir(tmp_path / "run")) == ["1-1-16.3mf", "7-16.3mf"]
+    assert [o.name for o in written["7-16.3mf"]] == ["washer 7/16"]
+    assert [o.name for o in written["1-1-16.3mf"]] == ["washer 1 1/16"]
+
+
+def test_parts_filaments_and_feet_settings(tmp_path, stub):
+    _, written = stub
+    run(
+        tmp_path,
+        "--metric", "10",
+        "--body-filament", "3",
+        "--text-filament", "5",
+        "--name", "run",
+    )  # fmt: skip
+    ((obj,),) = written.values()
+    assert [(p.name, p.extruder) for p in obj.parts] == [
         ("washer 10", 3),
         ("washer 10 text", 5),
-        ("support", 3),
+        ("washer 10 feet", 3),
     ]
-    assert objects[0].parts[2].settings["perimeters"] == "1"
+    body, text, feet = obj.parts
+    assert feet.settings == SUPPORT_SETTINGS
+    assert body.settings == {} and text.settings == {}
 
 
-def test_purge_width_narrows_rows(tmp_path, stub):
-    _, written = stub
-    run(tmp_path, "--metric", *["10"] * 9)
-    (objects,) = written.values()
-    assert len(objects) == 1
-    written.clear()
-    # usable 250 - 60 - 2*5 = 180: 7 washers take 7*23.88 + 6*2 = 179.16
-    run(tmp_path, "--metric", *["10"] * 9, "--purge-width", "60")
-    (objects,) = written.values()
-    assert sum(p.name.endswith("text") for p in objects[0].parts) == 7
+def test_duplicates_render_and_write_once(tmp_path, stub):
+    calls, _ = stub
+    assert run(tmp_path, "--metric", "10", "10", "12", "--name", "m") == 0
+    assert calls == ["10", "12"]
+    assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf"]
+    calls.clear()
+    assert run(tmp_path, "--sae", "1-1/16", "1 1/16", "--name", "s") == 0
+    assert calls == ["1 1/16"]
+    assert os.listdir(tmp_path / "s") == ["1-1-16.3mf"]
 
 
-def test_purge_tower_behind_washers(tmp_path, stub, capsys):
-    # 4 full rows on the default 210 mm bed leave y 180.8 to 205: 24 mm
-    assert run(tmp_path, "--metric", *["10"] * 36) == 0
-    assert "behind the washers, within y 181 to 205 mm" in capsys.readouterr().out
+@pytest.mark.parametrize(
+    "args, folder",
+    [
+        (["--metric", "10"], "2026-12-16-0905-metric-3-8-drive"),
+        (
+            ["--sae", "1/2", "--drive", "1/2", "--impact"],
+            "2026-12-16-0905-sae-1-2-drive-impact",
+        ),
+    ],
+)
+def test_default_run_name(tmp_path, stub, monkeypatch, args, folder):
+    monkeypatch.setattr(cli, "_now", lambda: datetime(2026, 12, 16, 9, 5))
+    assert run(tmp_path, *args) == 0
+    assert os.listdir(tmp_path) == [folder]
 
 
-def test_purge_tower_too_deep_for_back_strip(tmp_path, stub, capsys):
-    # a 200 mm bed still holds 4 rows but leaves only 195 - 180.8 = 14 mm
-    assert run(tmp_path, "--metric", *["10"] * 36, "--print-bed-length", "200") == 0
-    out = capsys.readouterr().out
-    assert "only 14 mm is free" in out and "--purge-width" in out
+def test_existing_folder_is_an_error(tmp_path, stub, capsys):
+    calls, _ = stub
+    (tmp_path / "run").mkdir()
+    assert run(tmp_path, "--metric", "10", "--name", "run") == 1
+    err = capsys.readouterr().err
+    assert "already exists" in err and "--name" in err
+    assert calls == []
+    assert os.listdir(tmp_path / "run") == []
 
 
-def test_purge_width_strip_reported(tmp_path, stub, capsys):
-    assert run(tmp_path, "--metric", "10", "--purge-width", "60") == 0
-    assert "within x 190 to 250 mm" in capsys.readouterr().out
-
-
-def test_bed_split_filenames(tmp_path, stub):
-    # 4 rows of 9 fit one bed, so 40 washers need two
-    assert run(tmp_path, "--metric", *["10"] * 40) == 0
-    assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "metric-3-8-drive-bed1.3mf",
-        "metric-3-8-drive-bed2.3mf",
-    ]
-
-
-def test_impact_filename(tmp_path, stub):
-    run(tmp_path, "--sae", "1/2", "--drive", "1/2", "--impact")
-    assert [p.name for p in tmp_path.iterdir()] == ["sae-1-2-drive-impact-bed1.3mf"]
-
-
-def test_support_test_rows(tmp_path, stub):
-    _, written = stub
-    assert run(tmp_path, "--support-test") == 0
-    assert list(written) == ["support-test-3-8-drive.3mf"]
-    objects = written["support-test-3-8-drive.3mf"]
-    assert len(objects) == 5
-    for o in objects:
-        assert [p.name for p in o.parts].count("support") == 1
-        assert sum(p.name.endswith(" text") for p in o.parts) == 3
-    assert objects[0].parts[0].name == "washer 11.2"
-    support = [p for p in objects[-1].parts if p.name == "support"][0]
-    assert support.mesh.extents[1] == pytest.approx(26.15)
-
-
-def test_openscad_error_exit_1(tmp_path, stub, monkeypatch, capsys):
+def test_failed_render_leaves_no_folder(tmp_path, stub, monkeypatch, capsys):
     def boom(*a, **k):
         raise OpenScadError("boom")
 
     monkeypatch.setattr(openscad, "render_washer", boom)
-    assert run(tmp_path, "--metric", "10") == 1
+    assert run(tmp_path, "--metric", "10", "--name", "run") == 1
     err = capsys.readouterr().err
     assert "error:" in err and "boom" in err and "Traceback" not in err
+    assert not (tmp_path / "run").exists()
 
 
-@needs_openscad
-def test_end_to_end_small(tmp_path):
-    assert cli.main(["--metric", "10", "22", "-o", str(tmp_path)]) == 0
-    (out,) = tmp_path.iterdir()
-    scene = trimesh.load_scene(out)
-    assert len(scene.geometry) == 1  # one row object
-
-
-@pytest.mark.parametrize("gap", ["0", "-0.1", "1.5", "2.5"])
-def test_support_gap_out_of_range(tmp_path, stub, gap):
-    # 0 or less fuses the bar to the plate; much more and the plate isn't supported
-    # (2 or more would put the bar below the bed)
+@pytest.mark.parametrize("name", ["a/b", "..", ""])
+def test_bad_name_rejected(tmp_path, stub, name):
     with pytest.raises(SystemExit) as e:
-        run(tmp_path, "--metric", "10", "--support-gap", gap)
+        run(tmp_path, "--metric", "10", "--name", name)
+    assert e.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--support-test"],
+        ["--purge-width", "10"],
+        ["--print-bed-width", "200"],
+        ["--support-width", "15"],
+        ["--support-gap", "0.2"],
+    ],
+)
+def test_removed_options_rejected(tmp_path, stub, option):
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, "--metric", "10", *option)
     assert e.value.code == 2
 
 
@@ -181,5 +172,17 @@ def test_not_a_font_is_an_error(tmp_path, stub, capsys):
 def test_output_is_a_file_is_an_error(tmp_path, stub, capsys):
     target = tmp_path / "taken"
     target.write_text("")
-    assert run(target, "--metric", "10") == 1
+    assert run(target, "--metric", "10", "--name", "run") == 1
     assert "error:" in capsys.readouterr().err
+
+
+@needs_openscad
+def test_end_to_end_small(tmp_path):
+    assert cli.main(["--metric", "10", "22", "--name", "e2e", "-o", str(tmp_path)]) == 0
+    files = sorted((tmp_path / "e2e").iterdir())
+    assert [f.name for f in files] == ["10.3mf", "22.3mf"]
+    for f in files:
+        scene = trimesh.load_scene(f)
+        assert len(scene.geometry) == 1
+        (_, _, z0), (_, _, z1) = scene.bounds
+        assert (z0, z1) == pytest.approx((0, 4.4), abs=0.01)
