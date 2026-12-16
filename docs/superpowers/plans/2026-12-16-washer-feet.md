@@ -37,7 +37,7 @@
 - Test: `tests/test_openscad.py`
 
 **Interfaces:**
-- Produces: `WasherMesh(body: trimesh.Trimesh, text: trimesh.Trimesh, feet: trimesh.Trimesh)`; `washer_args(part: Literal["body", "text", "feet"], ...)` (same other parameters as today); `render_washer(...)` signature unchanged, now returns all three meshes.
+- Produces: `class WasherPart(StrEnum)` in `openscad.py` with `BODY = "body"`, `TEXT = "text"`, `FEET = "feet"` (the values are what `washer.scad`'s `part` variable accepts), replacing the `Literal["body", "text"]` type; `WasherMesh(body: trimesh.Trimesh, text: trimesh.Trimesh, feet: trimesh.Trimesh)`; `washer_args(part: WasherPart, ...)` (same other parameters as today); `render_washer(...)` signature unchanged, now returns all three meshes.
 
 Geometry, in the washer frame (`cx = width/2`, `cy = PLATE_DEPTH/2`, `r = hole/2`), all as named constants in `washer.scad` with comments:
 - `LAYER = 0.2` (print layer height), `CUT_EPS = 0.01` (cuts a hair wider than the hole so faces aren't tangent to its cylinder; tangent faces made a non-manifold mesh in the spike).
@@ -47,7 +47,7 @@ Geometry, in the washer frame (`cx = width/2`, `cy = PLATE_DEPTH/2`, `r = hole/2
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_openscad.py`
 
-Extend `test_args_body` style with `test_args_feet`: `washer_args("feet", 23.88, 11.2, "10", font, place)` contains `-D part="feet"`, `width=23.88`, `hole=11.2`, and no text arguments.
+Update `test_args_body` and `test_args_escape_text` to pass `WasherPart.BODY` / `WasherPart.TEXT`, and add `test_args_feet`: `washer_args(WasherPart.FEET, 23.88, 11.2, "10", font, place)` contains `-D part="feet"`, `width=23.88`, `hole=11.2`, and no text arguments.
 
 Add `@needs_openscad def test_stepped_underside_and_feet()` rendering a 3/8" washer (width `washer_width("3/8", 22, STANDARD)` = 32.4, hole 11.2, `cx` 16.2, `cy` 18.475), using `_section_area` and a helper `_solid_at(mesh, z, x, y) -> bool` (point inside the section's polygons):
 - z 2.1: `not _solid_at(body, 2.1, cx, 2)` (column open near the rail), `not _solid_at(body, 2.1, cx, cy)`, `_solid_at(body, 2.1, cx - 5.6 - 0.5, 2)` (just outside the column).
@@ -63,9 +63,9 @@ Update `test_render_washer_shape`: also assert `m.feet` is not empty (the existi
 - [ ] **Step 2: Run them and see them fail**
 
 Run: `uv run pytest -q tests/test_openscad.py`
-Expected: FAIL (`washer_args` rejects/ignores `"feet"`, `WasherMesh` has no `feet`).
+Expected: FAIL (`WasherPart` doesn't exist, `WasherMesh` has no `feet`).
 
-- [ ] **Step 3: Implement** the cuts and `feet` part in `washer.scad` (the `part` dispatch at the bottom accepts `"feet"`; update the header comment's frame description), `"feet"` in `washer_args` (no text args, like body), `feet` field in `WasherMesh`, and render it in `render_washer`. Update the `SUPPORT_SETTINGS` comment in `threemf.py` to describe the break-away feet instead of the support bar (values unchanged).
+- [ ] **Step 3: Implement** the cuts and `feet` part in `washer.scad` (the `part` dispatch at the bottom accepts `"feet"`; update the header comment's frame description), `WasherPart` and its use in `washer_args` (`FEET` gets no text args, like `BODY`; pass `part.value` to OpenSCAD), `feet` field in `WasherMesh`, and render it in `render_washer`. Update the `SUPPORT_SETTINGS` comment in `threemf.py` to describe the break-away feet instead of the support bar (values unchanged).
 
 - [ ] **Step 4: Run the tests**
 
