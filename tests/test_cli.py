@@ -93,7 +93,7 @@ def test_parts_filaments_and_feet_settings(tmp_path, stub):
 def test_duplicates_render_and_write_once(tmp_path, stub):
     calls, _ = stub
     assert run(tmp_path, "--metric", "10", "10", "12", "--name", "m") == 0
-    assert calls == ["10", "12"]
+    assert sorted(calls) == ["10", "12"]  # rendered in parallel, any order
     assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf"]
     calls.clear()
     assert run(tmp_path, "--sae", "1-1/16", "1 1/16", "--name", "s") == 0
