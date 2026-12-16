@@ -37,7 +37,7 @@ def test_washer_file_name(label, name):
     assert washer_file_name(label) == name
 
 
-@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", "/abs"])
+@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", "/abs", "C:foo", "D:"])
 def test_check_run_name_rejects(bad):
     with pytest.raises(ValueError):
         check_run_name(bad)

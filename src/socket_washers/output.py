@@ -9,6 +9,7 @@ after the washer's label (`10.3mf`, `1-1-16.3mf`).
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import PurePosixPath, PureWindowsPath
 
 from socket_washers.dims import SocketType
 
@@ -25,8 +26,10 @@ def default_run_name(tag: str, now: datetime) -> str:
 
 
 def check_run_name(name: str) -> None:
-    """A --name must be a single folder name, not a path."""
-    if name in ("", ".", "..") or "/" in name or "\\" in name:
+    """A --name must be a single folder name, not a path, on every platform: a
+    Windows drive prefix ("C:foo") would make pathlib drop the output folder."""
+    single = PurePosixPath(name).name == name and PureWindowsPath(name).name == name
+    if name in ("", ".", "..") or not single:
         raise ValueError(f"--name must be a plain folder name, not {name!r}")
 
 
