@@ -10,6 +10,7 @@ from socket_washers.fonts import BUNDLED_FONT, FontChoice, find_font, text_exten
 from socket_washers.label_text import TEXT_SIZE, TextPlacement, place_text
 from socket_washers.openscad import (
     OpenScadError,
+    WasherPart,
     backend_args,
     find_openscad,
     font_env,
@@ -38,7 +39,7 @@ def test_font_folder_in_env(monkeypatch):
 
 def test_args_body():
     font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
-    assert washer_args("body", 32.4, 11.2, "22", font, PLACE) == [
+    assert washer_args(WasherPart.BODY, 32.4, 11.2, "22", font, PLACE) == [
         "-D",
         'part="body"',
         "-D",
@@ -50,9 +51,22 @@ def test_args_body():
 
 def test_args_escape_text():
     font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
-    args = washer_args("text", 32.4, 11.2, 'a"b\\c', font, PLACE)
+    args = washer_args(WasherPart.TEXT, 32.4, 11.2, 'a"b\\c', font, PLACE)
     assert 'label_text="a\\"b\\\\c"' in args
     assert 'font="Rounded Mplus 1c:style=Bold"' in args
+
+
+def test_args_feet():
+    # the feet don't depend on the label, so they get no text arguments
+    font = FontChoice(BUNDLED_FONT, "Rounded Mplus 1c", "Bold", "bundled")
+    assert washer_args(WasherPart.FEET, 23.88, 11.2, "10", font, PLACE) == [
+        "-D",
+        'part="feet"',
+        "-D",
+        "width=23.88",
+        "-D",
+        "hole=11.2",
+    ]
 
 
 def test_find_openscad_explicit_missing_raises(tmp_path):
@@ -115,6 +129,75 @@ def test_render_washer_shape():
     assert len(holes) == 1
     ext = np.ptp(np.array(holes[0].coords), axis=0)
     assert ext.max() == pytest.approx(11.2, abs=0.1)
+
+    assert not m.feet.is_empty
+
+
+def _solid_at(mesh, z, x, y):
+    """Whether the horizontal section of mesh at height z contains (x, y)."""
+    from shapely.geometry import Point
+
+    sec = mesh.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+    if sec is None:
+        return False
+    planar, to_3d = sec.to_2D(to_2D=np.eye(4))
+    return any(poly.contains(Point(x, y)) for poly in planar.polygons_full)
+
+
+def _render_plain(width, hole):
+    exe = find_openscad(None)
+    font = find_font(BUNDLED_FONT, Path("."), system_candidates=[])
+    tw, th = text_extent(font.path, "10", TEXT_SIZE)
+    return render_washer(
+        exe, backend_args(exe), width, hole, "10", font, place_text(width, tw, th)
+    )
+
+
+@needs_openscad
+def test_stepped_underside_and_feet():
+    # 3/8" washer for a 22 mm socket: width 32.4, hole 11.2 (r 5.6)
+    m = _render_plain(32.4, 11.2)
+    body, feet = m.body, m.feet
+    cx, cy, r = 16.2, 18.475, 5.6
+
+    # z 2.0-2.2: the hole column is open rail to rail, the rest is solid
+    assert not _solid_at(body, 2.1, cx, 2)
+    assert not _solid_at(body, 2.1, cx, cy)
+    assert _solid_at(body, 2.1, cx - r - 0.5, 2)
+    # z 2.2-2.4: only the square around the hole is open
+    assert not _solid_at(body, 2.3, cx + 5, cy + 5)
+    assert _solid_at(body, 2.3, cx, 2)
+    assert _solid_at(body, 2.3, cx - 6.1, cy)
+    # z 2.4 and up: the full plate minus the round hole
+    assert _solid_at(body, 2.5, cx + 5, cy + 5)
+    assert not _solid_at(body, 2.5, cx, cy)
+
+    assert body.is_watertight
+    (bx0, by0, bz0), (bx1, by1, bz1) = body.bounds
+    assert (bx0, by0, bz0) == pytest.approx((0, -2, 0), abs=0.1)
+    assert (bx1, by1, bz1) == pytest.approx((32.4, 38.95, 4.0), abs=0.1)
+
+    # feet: two blocks, one layer (0.2) below the plate, either side of the column
+    assert len(feet.split(only_watertight=False)) == 2
+    (fx0, fy0, fz0), (fx1, fy1, fz1) = feet.bounds
+    assert (fz0, fz1) == pytest.approx((0, 1.8), abs=0.01)
+    assert (fy0, fy1) == pytest.approx((cy - 6.6, cy + 6.6), abs=0.01)
+    assert (fx0, fx1) == pytest.approx((0, 32.4), abs=0.01)
+    assert not _solid_at(feet, 1.0, cx, cy)
+    assert _solid_at(feet, 1.0, cx - r - 0.4 - 0.05, cy)
+    assert not _solid_at(feet, 1.0, cx - r - 0.4 + 0.05, cy)
+    assert _solid_at(feet, 1.0, cx + r + 0.4 + 0.05, cy)
+    assert not _solid_at(feet, 1.0, cx + r + 0.4 - 0.05, cy)
+
+
+@needs_openscad
+def test_quarter_drive_feet():
+    # narrowest washer: 1/4" drive, 15 wide, hole 6.15
+    feet = _render_plain(15.0, 6.15).feet
+    pieces = feet.split(only_watertight=False)
+    assert len(pieces) == 2
+    for p in pieces:
+        assert p.extents[0] == pytest.approx(7.5 - 3.075 - 0.4, abs=0.05)
 
 
 def test_prefers_console_openscad_on_windows(tmp_path):
