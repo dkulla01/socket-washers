@@ -7,8 +7,8 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import trimesh
@@ -42,6 +42,14 @@ FONT_CHECK_TOLERANCE = 0.05
 
 class OpenScadError(RuntimeError):
     pass
+
+
+class WasherPart(StrEnum):
+    """The parts washer.scad renders; each value is what its `part` variable takes."""
+
+    BODY = "body"  # plate, rails, skirts, stepped underside
+    TEXT = "text"  # the raised label, printed in the text filament
+    FEET = "feet"  # break-away supports under the plate
 
 
 def _console(path: Path) -> Path:
@@ -93,7 +101,7 @@ def _scad_string(s: str) -> str:
 
 
 def washer_args(
-    part: Literal["body", "text"],
+    part: WasherPart,
     width: float,
     hole: float,
     text: str,
@@ -106,11 +114,11 @@ def washer_args(
     Values are OpenSCAD expressions, so strings are quoted and escaped.
     """
     values: dict[str, object] = {
-        "part": _scad_string(part),
+        "part": _scad_string(part.value),
         "width": width,
         "hole": hole,
     }
-    if part == "text":
+    if part is WasherPart.TEXT:
         values |= {
             "label_text": _scad_string(text),
             "font": _scad_string(openscad_font_name(font)),
@@ -168,6 +176,7 @@ def render_scad(
 class WasherMesh:
     body: trimesh.Trimesh
     text: trimesh.Trimesh
+    feet: trimesh.Trimesh
 
 
 def render_washer(
@@ -179,7 +188,7 @@ def render_washer(
     font: FontChoice,
     place: TextPlacement,
 ) -> WasherMesh:
-    def part(p: Literal["body", "text"]) -> trimesh.Trimesh:
+    def part(p: WasherPart) -> trimesh.Trimesh:
         return render_scad(
             openscad,
             backend,
@@ -187,9 +196,9 @@ def render_washer(
             font_env(font),
         )
 
-    text_mesh = part("text")
+    text_mesh = part(WasherPart.TEXT)
     _check_font_used(text_mesh, text, font, place)
-    return WasherMesh(part("body"), text_mesh)
+    return WasherMesh(part(WasherPart.BODY), text_mesh, part(WasherPart.FEET))
 
 
 def _check_font_used(

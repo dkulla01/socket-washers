@@ -6,6 +6,15 @@
 //   rails:  y -2..0 and 36.95..38.95, z 0..4 (they stand on the bed)
 //   hole:   centred at (width/2, 18.475)
 //   text:   z 4..4.4, on top of the plate (a separate part)
+//   feet:   break-away supports under the plate, z 0..1.8 (a separate part)
+//
+// The plate's bottom three layers are stepped around the hole (the "hole
+// trick") so every bridge lands on something solid, never on the hole's edge:
+//   z 2.0-2.2: everything but the hole column (|x - cx| < r), bridged rail to
+//              rail and propped up midway by the feet
+//   z 2.2-2.4: everything but the square around the hole, bridged along x
+//              across the column
+//   z 2.4-4:   the plate minus the round hole
 
 // Round-Anything (MIT; see vendor/round-anything/): polyRoundExtrude builds an
 // extrusion with rounded top and bottom edges as a single polyhedron.
@@ -34,11 +43,60 @@ RAIL_FN = 8;
 // square tops would poke through the rounded top edge.
 RAIL_FUSE = 0.5;
 
+// Stepped underside and break-away feet. Values were tuned by a test print
+// (out/spike/feet-underside-spike-2.3mf, 2026-12-16) in which these feet
+// snapped off cleanly and the hole's underside came out acceptably.
+LAYER = 0.2;     // print layer height, mm: each step of the hole trick is one layer
+// The cuts are this much wider than the hole, mm, so their faces aren't
+// tangent to the hole's cylinder (tangent faces gave a non-manifold mesh).
+CUT_EPS = 0.01;
+// Air gap between the feet and the plate, mm: one layer, the same gap that let
+// the old support bars break off cleanly.
+SUPPORT_GAP = 0.2;
+// Half the feet's size across the track (y), mm: 13.2 deep, as printed in the
+// test. They prop the middle of the 37 mm rail-to-rail bridges of layer 1.
+FOOT_HALF_DEPTH = 6.6;
+// How far the feet stop short of the hole column, mm (the old bars' xy clearance).
+FOOT_HOLE_CLEARANCE = 0.4;
+
 // rectangle footprint in Round-Anything's [x, y, corner radius] form; the
 // corners stay square (radius 0): only the top and bottom edges are rounded
 function rect_points(x0, y0, x1, y1) = [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]];
 
 module washer_body(width, hole) {
+    difference() {
+        washer_body_unstepped(width, hole);
+        stepped_cuts(width, hole);
+    }
+}
+
+// The hole trick's cuts in the plate's bottom: the hole column for one layer and
+// the square around the hole for two. They stay between the rails (y 0 to
+// PLATE_DEPTH) and start a little below the plate so no skin is left at z = 2.
+module stepped_cuts(width, hole) {
+    cx = width / 2;
+    cy = PLATE_DEPTH / 2;
+    h = hole / 2 + CUT_EPS;
+    below = 0.1;
+    translate([cx - h, 0, PLATE_THICKNESS - below])
+        cube([2 * h, PLATE_DEPTH, LAYER + below]);
+    translate([cx - h, cy - h, PLATE_THICKNESS - below])
+        cube([2 * h, 2 * h, 2 * LAYER + below]);
+}
+
+// Two break-away feet, one each side of the hole column along x, from the
+// washer's ends to FOOT_HOLE_CLEARANCE short of the column, SUPPORT_GAP below
+// the plate.
+module washer_feet(width, hole) {
+    cx = width / 2;
+    cy = PLATE_DEPTH / 2;
+    length = cx - hole / 2 - FOOT_HOLE_CLEARANCE;
+    for (x0 = [0, width - length])
+        translate([x0, cy - FOOT_HALF_DEPTH, 0])
+            cube([length, 2 * FOOT_HALF_DEPTH, PLATE_THICKNESS - SUPPORT_GAP]);
+}
+
+module washer_body_unstepped(width, hole) {
     difference() {
         union() {
             // the plate spans the rails' footprint too, so its rounded top
@@ -79,7 +137,7 @@ module washer_text(label_text, font, size, x1, y1, x2, y2, text_height) {
 // Command-line entry point: openscad.py renders one part by setting these with
 // -D, e.g. openscad -D 'part="body"' -D width=32.4 -D hole=11.2 -o body.stl washer.scad
 // The defaults render a plain 3/8" washer body. `use <washer.scad>` skips all of this.
-part = "body";       // "body" or "text"
+part = "body";       // "body", "text" or "feet"
 width = 23.88;       // washer width
 hole = 11.2;         // centre hole diameter
 label_text = "10";   // text printed on the washer
@@ -91,4 +149,5 @@ text_height = 0.4;   // how far the text is raised
 
 if (part == "body") washer_body(width, hole);
 else if (part == "text") washer_text(label_text, font, text_size, x1, y1, x2, y2, text_height);
-else assert(false, str("part must be \"body\" or \"text\", not ", part));
+else if (part == "feet") washer_feet(width, hole);
+else assert(false, str("part must be \"body\", \"text\" or \"feet\", not ", part));

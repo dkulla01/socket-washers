@@ -7,11 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Washer:
-    """One washer to make: the label for one socket.
+    """One washer to make: the label for one socket and the washer's width."""
 
-    Not just its text: everything needed to make and place the whole washer.
-    """
-
-    text: str  # printed on the washer (the socket size, or a support-test bar width)
+    text: str  # printed on the washer (the socket size as typed or canonicalised)
     width: float  # washer width in mm (dims.washer_width)
-    support_width: float  # width of the support bar under the washer's row

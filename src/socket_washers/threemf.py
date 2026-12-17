@@ -15,8 +15,10 @@ from xml.sax.saxutils import quoteattr
 
 import trimesh
 
-# Per-part overrides for the support bar. It only has to hold the plate up and
-# then break off, so it gets as little material as will do the job:
+# Per-part overrides for a washer's break-away feet (the same values the old
+# shared support bars used, which printed and broke off cleanly). The feet only
+# have to hold the plate up and then snap off, so they get as little material
+# as will do the job:
 SUPPORT_SETTINGS = {
     "perimeters": "1",  # one wall: easy to snap and peel away
     "bottom_solid_layers": "1",  # it just has to stick to the bed
@@ -24,7 +26,7 @@ SUPPORT_SETTINGS = {
     "top_solid_layers": "2",
     # Prusa's print profiles also set a minimum solid thickness (bottom 0.5 mm,
     # top 0.7 mm), which adds layers beyond the counts above: 3 at the bottom and
-    # 4 at the top with 0.2 mm layers. 0 turns the minimums off for the bar.
+    # 4 at the top with 0.2 mm layers. 0 turns the minimums off for the feet.
     "bottom_solid_min_thickness": "0",
     "top_solid_min_thickness": "0",
 }
