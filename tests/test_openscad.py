@@ -3,6 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import trimesh
+from shapely.geometry import Point
 
 from conftest import needs_openscad
 from socket_washers.dims import SocketType, hole_diameter, washer_width
@@ -133,15 +135,13 @@ def test_render_washer_shape():
     assert not m.feet.is_empty
 
 
-def _solid_at(mesh, z, x, y):
-    """Whether the horizontal section of mesh at height z contains (x, y)."""
-    from shapely.geometry import Point
-
+def _contains_point_at_plane(mesh: trimesh.Trimesh, p: Point, z: float) -> bool:
+    """Whether the horizontal section of mesh at height z contains point p."""
     sec = mesh.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
     if sec is None:
         return False
-    planar, to_3d = sec.to_2D(to_2D=np.eye(4))
-    return any(poly.contains(Point(x, y)) for poly in planar.polygons_full)
+    planar, _ = sec.to_2D(to_2D=np.eye(4))
+    return any(poly.contains(p) for poly in planar.polygons_full)
 
 
 def _render_plain(width, hole):
@@ -161,16 +161,16 @@ def test_stepped_underside_and_feet():
     cx, cy, r = 16.2, 18.475, 5.6
 
     # z 2.0-2.2: the hole column is open rail to rail, the rest is solid
-    assert not _solid_at(body, 2.1, cx, 2)
-    assert not _solid_at(body, 2.1, cx, cy)
-    assert _solid_at(body, 2.1, cx - r - 0.5, 2)
+    assert not _contains_point_at_plane(body, Point(cx, 2), 2.1)
+    assert not _contains_point_at_plane(body, Point(cx, cy), 2.1)
+    assert _contains_point_at_plane(body, Point(cx - r - 0.5, 2), 2.1)
     # z 2.2-2.4: only the square around the hole is open
-    assert not _solid_at(body, 2.3, cx + 5, cy + 5)
-    assert _solid_at(body, 2.3, cx, 2)
-    assert _solid_at(body, 2.3, cx - 6.1, cy)
+    assert not _contains_point_at_plane(body, Point(cx + 5, cy + 5), 2.3)
+    assert _contains_point_at_plane(body, Point(cx, 2), 2.3)
+    assert _contains_point_at_plane(body, Point(cx - 6.1, cy), 2.3)
     # z 2.4 and up: the full plate minus the round hole
-    assert _solid_at(body, 2.5, cx + 5, cy + 5)
-    assert not _solid_at(body, 2.5, cx, cy)
+    assert _contains_point_at_plane(body, Point(cx + 5, cy + 5), 2.5)
+    assert not _contains_point_at_plane(body, Point(cx, cy), 2.5)
 
     assert body.is_watertight
     (bx0, by0, bz0), (bx1, by1, bz1) = body.bounds
@@ -183,11 +183,11 @@ def test_stepped_underside_and_feet():
     assert (fz0, fz1) == pytest.approx((0, 1.8), abs=0.01)
     assert (fy0, fy1) == pytest.approx((cy - 6.6, cy + 6.6), abs=0.01)
     assert (fx0, fx1) == pytest.approx((0, 32.4), abs=0.01)
-    assert not _solid_at(feet, 1.0, cx, cy)
-    assert _solid_at(feet, 1.0, cx - r - 0.4 - 0.05, cy)
-    assert not _solid_at(feet, 1.0, cx - r - 0.4 + 0.05, cy)
-    assert _solid_at(feet, 1.0, cx + r + 0.4 + 0.05, cy)
-    assert not _solid_at(feet, 1.0, cx + r + 0.4 - 0.05, cy)
+    assert not _contains_point_at_plane(feet, Point(cx, cy), 1.0)
+    assert _contains_point_at_plane(feet, Point(cx - r - 0.4 - 0.05, cy), 1.0)
+    assert not _contains_point_at_plane(feet, Point(cx - r - 0.4 + 0.05, cy), 1.0)
+    assert _contains_point_at_plane(feet, Point(cx + r + 0.4 + 0.05, cy), 1.0)
+    assert not _contains_point_at_plane(feet, Point(cx + r + 0.4 - 0.05, cy), 1.0)
 
 
 @needs_openscad
