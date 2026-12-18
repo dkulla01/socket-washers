@@ -59,3 +59,10 @@ def test_unusable_record(tmp_path: Path, content: str):
     (tmp_path / RUN_FILE).write_text(content, encoding="utf-8")
     with pytest.raises(ValueError, match="run.json"):
         read_record(tmp_path)
+
+
+def test_record_in_another_encoding(tmp_path: Path):
+    """An editor that re-saves the file as UTF-16 still gets a useful error."""
+    (tmp_path / RUN_FILE).write_bytes(_json().encode("utf-16"))
+    with pytest.raises(ValueError, match="run.json"):
+        read_record(tmp_path)

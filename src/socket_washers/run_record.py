@@ -40,6 +40,8 @@ def read_record(run_dir: Path) -> RunRecord:
         raise ValueError(
             f"{path} not found; only runs that wrote one can be read back"
         ) from None
+    except UnicodeDecodeError as e:
+        raise ValueError(f"can't use {path}: {e}") from None
     try:
         data = json.loads(text)
         drive_params(data["drive"])  # raises if there's no such drive
