@@ -36,7 +36,10 @@ RAIL_SHORTFALL = 0.5  # mm; every rail is this much shorter than its grid cells
 #   needs 5 or more: no choosing, just fill the longest rails in order
 MAX_RAILS = 4
 EXTRA_RAILS = 2
-MIN_SOCKETS = 3  # fewest sockets worth giving a rail of their own in a split
+
+# Fewest sockets to put on each rail of a split, so that none is nearly empty.
+MIN_SOCKETS = 3  # when the set doesn't fit on fewer rails; ignored if impossible
+MIN_SOCKETS_EXTRA = 6  # when it does fit, so another rail has to be worth having
 
 # mm; far below anything printable. Stops float rounding in a sum of widths
 # from adding a unit.
@@ -92,10 +95,15 @@ def _by_size(washers: Sequence[Washer]) -> list[Washer]:
     return sorted(washers, key=lambda w: w.size_mm)
 
 
+def _fits_a_rail(width: float) -> bool:
+    """Whether the longest rail can hold this width."""
+    return shortest_rail(width) is not None
+
+
 def check_fits_a_rail(washers: Sequence[Washer]) -> None:
     """A washer wider than the longest rail can't be mounted at all."""
     for w in washers:
-        if shortest_rail(w.width) is None:
+        if not _fits_a_rail(w.width):
             raise ValueError(
                 f"no rail plan: the {w.text} washer is {w.width:.1f} mm wide, longer "
                 f"than the longest rail ({rail_length(LONGEST_RAIL):g} mm)"
@@ -114,17 +122,25 @@ def layouts(washers: Sequence[Washer]) -> list[Layout]:
     found = []
     for rail_count in range(fewest, most + 1):
         splits = list(_every_split(ordered, rail_count))
-        roomy = [s for s in splits if all(len(r.washers) >= MIN_SOCKETS for r in s)]
-        if roomy:
-            found += _best_layouts(roomy)
-        elif rail_count == fewest:
-            # It doesn't fit on fewer rails, so rails with few sockets will have to do
-            found += _best_layouts(splits)
+        if rail_count == fewest:
+            # It doesn't fit on fewer rails, so show something whatever happens
+            found += _best_layouts(_with_at_least(MIN_SOCKETS, splits) or splits)
+        elif worthwhile := _with_at_least(MIN_SOCKETS_EXTRA, splits):
+            found += _best_layouts(worthwhile)
     return found
 
 
+def _with_at_least(sockets: int, splits: Sequence[Split]) -> list[Split]:
+    """The splits with at least this many sockets on every rail."""
+    return [s for s in splits if all(len(r.washers) >= sockets for r in s)]
+
+
 class _RailBuilder:
-    """A rail being filled, left to right."""
+    """A rail being filled, left to right, up to the longest there is.
+
+    Mostly this just counts how many rails a set needs. _every_split and _rank
+    choose the actual layout, except for a set that needs more than MAX_RAILS.
+    """
 
     def __init__(self) -> None:
         self._washers: list[Washer] = []
@@ -132,10 +148,10 @@ class _RailBuilder:
         self._units = 0  # the shortest rail that holds them
 
     def has_room(self, washer: Washer) -> bool:
-        return self._units_with(washer) is not None
+        return _fits_a_rail(self._width + washer.width)
 
     def add(self, washer: Washer) -> None:
-        units = self._units_with(washer)
+        units = shortest_rail(self._width + washer.width)
         if units is None:
             raise ValueError(f"not enough room for washer {washer}")
         self._washers.append(washer)
@@ -144,9 +160,6 @@ class _RailBuilder:
 
     def build(self) -> Rail:
         return Rail(self._units, tuple(self._washers))
-
-    def _units_with(self, washer: Washer) -> int | None:
-        return shortest_rail(self._width + washer.width)
 
 
 def _fill_longest_rails(ordered: Sequence[Washer]) -> Split:

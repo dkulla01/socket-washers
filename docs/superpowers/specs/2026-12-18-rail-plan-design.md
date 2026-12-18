@@ -61,11 +61,12 @@ washers in the folder even if the width rule changes later.
   regardless of the order typed. 3MF output order doesn't change.
 - **Rail counts shown:** from the fewest rails that can hold the set, through two
   more, never more than 4 rails.
-- **No frivolous rails:** every rail in a split holds at least 3 sockets. Rail
-  counts that can't manage that are left out, so a set of 3 to 5 sockets that
-  fits on one rail gets just the one layout. This also rules out 1-unit rails,
-  which can't hold 3 washers. Exception: if the set can't fit on fewer rails and
-  no cut gives every rail 3 sockets, the fewest-rails layout is shown anyway.
+- **No frivolous rails:** more rails than necessary are only suggested if every
+  rail gets at least 6 sockets, so a set of up to 11 that fits on one rail gets
+  just the one layout. (Raised from 3 in review: splitting 7 sockets is overkill.)
+- **Necessary splits:** on the fewest rails that can hold the set, every rail gets
+  at least 3 sockets, or whatever fits if no cut manages that. A minimum of 6 here
+  would give up too easily and leave single sockets on a rail.
 - **Layouts for each rail count:**
   - *shortest*: fewest total units. Ties go to the smallest longest rail.
   - *equal*: every rail the same length, as short as possible. Left out when it
@@ -89,14 +90,19 @@ Example, `--metric 8 10 12 13 14 17 19`:
 | Layout             | Rails (front to back) | Sockets             | Spare (mm)         |
 |--------------------|-----------------------|---------------------|--------------------|
 | Whole set together | 5                     | 8–19                | 38.1               |
-| 2 rails, shortest  | 2 + 3                 | 8–12 / 13–19        | 11.9 / 25.8        |
-| 2 rails, equal     | 3 + 3                 | 8–13 / 14–19        | 30.0 / 49.6        |
 
 | Socket | Washer width (mm) |
 |--------|-------------------|
 | 8      | 23.9              |
 | ...    | ...               |
 ```
+
+With every size from 8 to 19 (12 sockets, 293.0 mm) there's a second layout:
+
+| Layout             | Rails (front to back) | Sockets             | Spare (mm)         |
+|--------------------|-----------------------|---------------------|--------------------|
+| Whole set together | 7                     | 8–19                | 0.5                |
+| 2 rails, shortest  | 4 + 4                 | 8–13 / 14–19        | 24.2 / 17.8        |
 
 If the set doesn't fit on one 8-unit rail, the total-width line says so instead
 of naming a rail.
@@ -113,8 +119,8 @@ of naming a rail.
 - README: the flag, both uses, and `run.json`.
 - Tests: rail lengths, a width landing exactly on a rail length and just over,
   this example, SAE sort order (1/2 before 9/16), one washer, a set too big for
-  one rail, a set needing more than 4 rails, a 3-socket set getting one layout, no
-  split with fewer than 3 sockets on a rail, nut choice per drive, no plan
+  one rail, a set needing more than 4 rails, small sets getting one layout, no
+  nearly empty rail in a necessary split, nut choice per drive, no plan
   without the flag, `run.json` always written, the same plan from both routes,
   each usage error, a missing or broken `run.json`, and an existing plan left alone.
 
