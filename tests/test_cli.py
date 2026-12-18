@@ -7,7 +7,9 @@ import trimesh
 
 from conftest import needs_openscad
 from socket_washers import cli, openscad
+from socket_washers.dims import SocketType
 from socket_washers.openscad import OpenScadError, WasherMesh
+from socket_washers.run_record import read_record
 from socket_washers.threemf import SUPPORT_SETTINGS
 
 
@@ -65,7 +67,11 @@ def test_bad_size_rejected(tmp_path, stub):
 def test_one_file_per_washer(tmp_path, stub):
     _, written = stub
     assert run(tmp_path, "--sae", "7/16", "1 1/16", "--name", "run") == 0
-    assert sorted(os.listdir(tmp_path / "run")) == ["1-1-16.3mf", "7-16.3mf"]
+    assert sorted(os.listdir(tmp_path / "run")) == [
+        "1-1-16.3mf",
+        "7-16.3mf",
+        "run.json",
+    ]
     assert [o.name for o in written["7-16.3mf"]] == ["washer 7/16"]
     assert [o.name for o in written["1-1-16.3mf"]] == ["washer 1 1/16"]
 
@@ -94,11 +100,19 @@ def test_duplicates_render_and_write_once(tmp_path, stub):
     calls, _ = stub
     assert run(tmp_path, "--metric", "10", "10", "12", "--name", "m") == 0
     assert sorted(calls) == ["10", "12"]  # rendered in parallel, any order
-    assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf"]
+    assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf", "run.json"]
     calls.clear()
     assert run(tmp_path, "--sae", "1-1/16", "1 1/16", "--name", "s") == 0
     assert calls == ["1 1/16"]
-    assert os.listdir(tmp_path / "s") == ["1-1-16.3mf"]
+    assert sorted(os.listdir(tmp_path / "s")) == ["1-1-16.3mf", "run.json"]
+
+
+def test_every_run_is_recorded(tmp_path, stub):
+    args = ["--sae", "1/2", "--drive", "1/2", "--impact", "--name", "r"]
+    assert run(tmp_path, *args) == 0
+    record = read_record(tmp_path / "r")
+    assert (record.drive, record.socket_type) == ("1/2", SocketType.IMPACT)
+    assert [(w.text, w.size_mm) for w in record.washers] == [("1/2", 12.7)]
 
 
 @pytest.mark.parametrize(
@@ -180,8 +194,8 @@ def test_output_is_a_file_is_an_error(tmp_path, stub, capsys):
 def test_end_to_end_small(tmp_path):
     assert cli.main(["--metric", "10", "22", "--name", "e2e", "-o", str(tmp_path)]) == 0
     files = sorted((tmp_path / "e2e").iterdir())
-    assert [f.name for f in files] == ["10.3mf", "22.3mf"]
-    for f in files:
+    assert [f.name for f in files] == ["10.3mf", "22.3mf", "run.json"]
+    for f in files[:2]:
         scene = trimesh.load_scene(f)
         assert len(scene.geometry) == 1
         (_, _, z0), (_, _, z1) = scene.bounds
