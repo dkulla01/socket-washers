@@ -9,7 +9,8 @@ from conftest import needs_openscad
 from socket_washers import cli, openscad
 from socket_washers.dims import SocketType
 from socket_washers.openscad import OpenScadError, WasherMesh
-from socket_washers.run_record import read_record
+from socket_washers.rail_plan import PLAN_FILE
+from socket_washers.run_record import RUN_FILE, read_record
 from socket_washers.threemf import SUPPORT_SETTINGS
 
 
@@ -188,6 +189,82 @@ def test_output_is_a_file_is_an_error(tmp_path, stub, capsys):
     target.write_text("")
     assert run(target, "--metric", "10", "--name", "run") == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_no_plan_by_default(tmp_path, stub):
+    assert run(tmp_path, "--metric", "10", "12", "--name", "r") == 0
+    assert not (tmp_path / "r" / PLAN_FILE).exists()
+
+
+def test_plan_with_a_run(tmp_path, stub):
+    args = ["--metric", "10", "12", "--add-rail-plan", "--name", "r"]
+    assert run(tmp_path, *args) == 0
+    assert "2 rail nuts" in (tmp_path / "r" / PLAN_FILE).read_text(encoding="utf-8")
+
+
+def test_plan_for_a_finished_run(tmp_path, stub, monkeypatch):
+    calls, _ = stub
+    sizes = ["--metric", "12", "10", "22"]
+    assert run(tmp_path, *sizes, "--name", "a", "--add-rail-plan") == 0
+    assert run(tmp_path, *sizes, "--name", "b") == 0
+    calls.clear()
+
+    def unavailable(*args):
+        raise AssertionError("a finished run needs no OpenSCAD or font")
+
+    monkeypatch.setattr(openscad, "find_openscad", unavailable)
+    monkeypatch.setattr(cli, "find_font", unavailable)
+    assert cli.main(["--add-rail-plan", str(tmp_path / "b")]) == 0
+    assert calls == []
+    plans = [(tmp_path / name / PLAN_FILE).read_bytes() for name in ("a", "b")]
+    assert plans[0] == plans[1]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--metric", "10", "--add-rail-plan", "some-folder"],  # which one to plan?
+        ["--add-rail-plan"],  # nothing to plan
+        [],
+    ],
+)
+def test_plan_usage_errors(tmp_path, stub, args):
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, *args)
+    assert e.value.code == 2
+
+
+def test_existing_plan_is_kept(tmp_path, stub, capsys):
+    run(tmp_path, "--metric", "10", "--name", "r")
+    plan = tmp_path / "r" / PLAN_FILE
+    plan.write_text("my notes", encoding="utf-8")
+    assert cli.main(["--add-rail-plan", str(tmp_path / "r")]) == 1
+    assert "delete or rename" in capsys.readouterr().err
+    assert plan.read_text(encoding="utf-8") == "my notes"
+
+
+def test_plan_for_folder_without_a_record(tmp_path, capsys):
+    assert cli.main(["--add-rail-plan", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and RUN_FILE in err and "Traceback" not in err
+    assert os.listdir(tmp_path) == []
+
+
+def test_plan_for_missing_folder(tmp_path, capsys):
+    assert cli.main(["--add-rail-plan", str(tmp_path / "nope")]) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and "nope" in err and "Traceback" not in err
+    assert os.listdir(tmp_path) == []
+
+
+def test_unmountable_socket_stops_before_rendering(tmp_path, stub, capsys):
+    calls, _ = stub
+    sizes = ["--metric", "10", "1000", "--name", "r"]
+    assert run(tmp_path, *sizes, "--add-rail-plan") == 1
+    assert "1000" in capsys.readouterr().err
+    assert calls == []
+    assert not (tmp_path / "r").exists()
+    assert run(tmp_path, *sizes) == 0  # fine when there's no plan to make
 
 
 @needs_openscad

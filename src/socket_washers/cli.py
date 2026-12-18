@@ -20,7 +20,8 @@ from socket_washers.output import (
     run_tag,
     washer_file_name,
 )
-from socket_washers.run_record import RunRecord, write_record
+from socket_washers.rail_plan import PLAN_FILE, rail_plan
+from socket_washers.run_record import RunRecord, read_record, write_record
 from socket_washers.sizes import parse_metric, parse_sae
 from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 from socket_washers.washer import Washer
@@ -42,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Make TrackTwist socket washers with raised labels and "
         "break-away feet: one PrusaSlicer 3MF per washer, in a new folder per run.",
     )
-    what = p.add_mutually_exclusive_group(required=True)
+    what = p.add_mutually_exclusive_group()
     what.add_argument(
         "--metric",
         nargs="+",
@@ -98,6 +99,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--name",
         help="name of this run's folder (default: date, time and what was made)",
     )
+    p.add_argument(
+        "--add-rail-plan",
+        nargs="?",
+        const=True,  # given without a folder: plan the washers being made
+        type=Path,
+        metavar="DIR",
+        help=f"also write {PLAN_FILE}: what else to print and which rails to use. "
+        "With DIR, and no sizes, add it to that finished run instead",
+    )
     return p
 
 
@@ -126,6 +136,19 @@ def _run_dir(args: argparse.Namespace) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    has_sizes = bool(args.metric or args.sae)
+    if isinstance(args.add_rail_plan, Path):
+        if has_sizes:
+            parser.error(
+                "--add-rail-plan DIR plans a finished run; leave out DIR to plan "
+                "the sizes given here, or leave out the sizes"
+            )
+        return _plan_finished_run(args.add_rail_plan)
+    if not has_sizes:
+        parser.error(
+            "give socket sizes with --metric or --sae, or a finished run's folder "
+            "with --add-rail-plan DIR"
+        )
     try:
         dims.check_socket_type(args.drive, args.socket_type)
         if args.name is not None:
@@ -139,12 +162,39 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(
                 f"{run_dir} already exists; pick another --name to keep both runs"
             )
+        # Before rendering, so that washers with no possible plan cost nothing
+        plan = rail_plan(record) if args.add_rail_plan else None
         meshes = _render(args, record.washers)
         _write(args, run_dir, record, meshes)
+        if plan is not None:
+            print(f"  {_write_plan(run_dir, plan).name}")
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def _plan_finished_run(run_dir: Path) -> int:
+    try:
+        path = _write_plan(run_dir, rail_plan(read_record(run_dir)))
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote {path}")
+    return 0
+
+
+def _write_plan(run_dir: Path, plan: str) -> Path:
+    """Never replaces a plan that's already there: it may have notes in it."""
+    path = run_dir / PLAN_FILE
+    try:
+        with path.open("x", encoding="utf-8") as f:
+            f.write(plan)
+    except FileExistsError:
+        raise ValueError(
+            f"{path} already exists; delete or rename it to make a new one"
+        ) from None
+    return path
 
 
 def _render(

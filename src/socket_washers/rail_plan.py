@@ -17,6 +17,8 @@ from itertools import accumulate, combinations, pairwise
 from socket_washers.run_record import RunRecord
 from socket_washers.washer import Washer
 
+PLAN_FILE = "rail-plan.md"  # its name in the run's folder
+
 GRIDFINITY_UNIT = 42.0  # mm; the gridfinity grid pitch
 
 # The rails published with the TrackTwist model (tracktwist-rail-for-all-sizes-
