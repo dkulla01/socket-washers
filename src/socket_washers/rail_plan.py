@@ -37,8 +37,10 @@ RAIL_SHORTFALL = 0.5  # mm; every rail is this much shorter than its grid cells
 MAX_RAILS = 4
 EXTRA_RAILS = 2
 
-# Fewest sockets to put on each rail of a split, so that none is nearly empty.
-MIN_SOCKETS = 3  # when the set doesn't fit on fewer rails; ignored if impossible
+# What each rail of a split needs, so that none is tiny or nearly empty. Ignored
+# if the set doesn't fit on fewer rails and no split manages it.
+MIN_UNITS = 3
+MIN_SOCKETS = 3  # when the set doesn't fit on fewer rails
 MIN_SOCKETS_EXTRA = 6  # when it does fit, so another rail has to be worth having
 
 # mm; far below anything printable. Stops float rounding in a sum of widths
@@ -124,15 +126,19 @@ def layouts(washers: Sequence[Washer]) -> list[Layout]:
         splits = list(_every_split(ordered, rail_count))
         if rail_count == fewest:
             # It doesn't fit on fewer rails, so show something whatever happens
-            found += _best_layouts(_with_at_least(MIN_SOCKETS, splits) or splits)
-        elif worthwhile := _with_at_least(MIN_SOCKETS_EXTRA, splits):
+            found += _best_layouts(_without_small_rails(splits, MIN_SOCKETS) or splits)
+        elif worthwhile := _without_small_rails(splits, MIN_SOCKETS_EXTRA):
             found += _best_layouts(worthwhile)
     return found
 
 
-def _with_at_least(sockets: int, splits: Sequence[Split]) -> list[Split]:
-    """The splits with at least this many sockets on every rail."""
-    return [s for s in splits if all(len(r.washers) >= sockets for r in s)]
+def _without_small_rails(splits: Sequence[Split], min_sockets: int) -> list[Split]:
+    """The splits where every rail has MIN_UNITS and this many sockets."""
+    return [
+        s
+        for s in splits
+        if all(r.units >= MIN_UNITS and len(r.washers) >= min_sockets for r in s)
+    ]
 
 
 class _RailBuilder:

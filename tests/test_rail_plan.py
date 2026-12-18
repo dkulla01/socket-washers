@@ -112,6 +112,18 @@ def test_forced_split_avoids_a_nearly_empty_rail():
     ]
 
 
+def test_forced_split_avoids_a_tiny_rail():
+    """Ten impact sockets too long for one rail. 2 + 7 units is the shortest way
+    to hold them, but a 2-unit rail isn't worth having."""
+    sizes = [12, 13, 16, 18, 21, 23, 26, 30, 34, 36]
+    washers = [
+        Washer(str(s), s, washer_width("1/2", s, SocketType.IMPACT)) for s in sizes
+    ]
+    assert [_shape(x) for x in layouts(washers)] == [
+        ("2 rails, shortest", [5, 5], [6, 4])
+    ]
+
+
 def test_forced_split_may_have_under_three_sockets():
     assert [_shape(x) for x in layouts(_wide(4, 100))] == [
         ("2 rails, shortest", [5, 5], [2, 2])

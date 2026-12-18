@@ -67,7 +67,7 @@ gridfinity units, and which rails to mount it on: the whole set on one rail if i
 fits, then splits over a few more rails, with the space left on each. Sockets are
 laid out smallest to largest, left to right and front to back. An extra rail is
 only suggested if every rail gets at least 6 sockets. A set too long for one rail
-is split anyway, with at least 3 on each if possible.
+is split anyway, with at least 3 sockets and 3 units on each if possible.
 
 Leave the flag out when you're only replacing a few washers. To add a plan later,
 give the run's folder instead of sizes: `--add-rail-plan out/impact-set`. That

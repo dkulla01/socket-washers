@@ -65,7 +65,8 @@ washers in the folder even if the width rule changes later.
   rail gets at least 6 sockets, so a set of up to 11 that fits on one rail gets
   just the one layout. (Raised from 3 in review: splitting 7 sockets is overkill.)
 - **Necessary splits:** on the fewest rails that can hold the set, every rail gets
-  at least 3 sockets, or whatever fits if no cut manages that. A minimum of 6 here
+  at least 3 sockets and is at least 3 units long, or whatever fits if no cut
+  manages that. This can cost a unit: 5 + 5 rather than 2 + 7. A minimum of 6 here
   would give up too easily and leave single sockets on a rail.
 - **Layouts for each rail count:**
   - *shortest*: fewest total units. Ties go to the smallest longest rail.
