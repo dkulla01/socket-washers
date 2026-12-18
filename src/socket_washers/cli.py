@@ -20,7 +20,7 @@ from socket_washers.output import (
     run_tag,
     washer_file_name,
 )
-from socket_washers.rail_plan import PLAN_FILE, rail_plan
+from socket_washers.rail_plan import PLAN_FILE, check_fits_a_rail, rail_plan
 from socket_washers.run_record import RunRecord, read_record, write_record
 from socket_washers.sizes import parse_metric, parse_sae
 from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
@@ -137,55 +137,63 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     has_sizes = bool(args.metric or args.sae)
-    if isinstance(args.add_rail_plan, Path):
-        if has_sizes:
-            parser.error(
-                "--add-rail-plan DIR plans a finished run; leave out DIR to plan "
-                "the sizes given here, or leave out the sizes"
-            )
-        return _plan_finished_run(args.add_rail_plan)
-    if not has_sizes:
+    has_finished_run = isinstance(args.add_rail_plan, Path)
+    if has_sizes and has_finished_run:
+        parser.error(
+            "--add-rail-plan DIR plans a finished run; leave out DIR to plan "
+            "the sizes given here, or leave out the sizes"
+        )
+    if not has_sizes and not has_finished_run:
         parser.error(
             "give socket sizes with --metric or --sae, or a finished run's folder "
             "with --add-rail-plan DIR"
         )
     try:
-        dims.check_socket_type(args.drive, args.socket_type)
-        if args.name is not None:
-            check_run_name(args.name)
-        record = RunRecord(args.drive, args.socket_type, _washers(args))
-    except ValueError as e:
-        parser.error(str(e))
-    run_dir = _run_dir(args)
-    try:
-        if run_dir.exists():
-            raise ValueError(
-                f"{run_dir} already exists; pick another --name to keep both runs"
-            )
-        # Before rendering, so that washers with no possible plan cost nothing
-        plan = rail_plan(record) if args.add_rail_plan else None
-        meshes = _render(args, record.washers)
-        _write(args, run_dir, record, meshes)
-        if plan is not None:
-            print(f"  {_write_plan(run_dir, plan).name}")
+        if has_finished_run:
+            run_dir = args.add_rail_plan
+            print(f"wrote {_write_plan(run_dir, read_record(run_dir))}")
+        else:
+            _make_run(args, _requested_record(parser, args))
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
 
 
-def _plan_finished_run(run_dir: Path) -> int:
+def _requested_record(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> RunRecord:
+    """What the command line asks for. Anything wrong with it is a usage error,
+    which exits here, before any rendering."""
     try:
-        path = _write_plan(run_dir, rail_plan(read_record(run_dir)))
-    except (ValueError, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
-    print(f"wrote {path}")
-    return 0
+        dims.check_socket_type(args.drive, args.socket_type)
+        if args.name is not None:
+            check_run_name(args.name)
+        record = RunRecord(args.drive, args.socket_type, _washers(args))
+        if args.add_rail_plan:
+            check_fits_a_rail(record.washers)
+    except ValueError as e:
+        parser.error(str(e))
+    return record
 
 
-def _write_plan(run_dir: Path, plan: str) -> Path:
+def _make_run(args: argparse.Namespace, record: RunRecord) -> None:
+    """Render the washers and write them, and the rail plan if asked for, to a
+    new folder."""
+    run_dir = _run_dir(args)
+    if run_dir.exists():
+        raise ValueError(
+            f"{run_dir} already exists; pick another --name to keep both runs"
+        )
+    meshes = _render(args, record.washers)
+    _write(args, run_dir, record, meshes)
+    if args.add_rail_plan:
+        print(f"  {_write_plan(run_dir, record).name}")
+
+
+def _write_plan(run_dir: Path, record: RunRecord) -> Path:
     """Never replaces a plan that's already there: it may have notes in it."""
+    plan = rail_plan(record)
     path = run_dir / PLAN_FILE
     try:
         with path.open("x", encoding="utf-8") as f:

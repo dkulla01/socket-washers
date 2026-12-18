@@ -67,6 +67,19 @@ def test_small_set_gets_one_layout(count: int):
     assert [x.name for x in layouts(_wide(count, 24))] == ["Whole set together"]
 
 
+@pytest.mark.parametrize(
+    "count, rail_counts",
+    [
+        (13, {1, 2, 3}),  # 312 mm fits on one rail
+        (14, {2, 3, 4}),  # 336 mm doesn't
+        (27, {3, 4}),  # 13 to a rail, so 27 need three; never more than 4
+        (40, {4}),
+    ],
+)
+def test_rail_counts_tried(count: int, rail_counts: set[int]):
+    assert {len(x.rails) for x in layouts(_wide(count, 24))} == rail_counts
+
+
 def test_forced_split_may_have_under_three_sockets():
     assert [_shape(x) for x in layouts(_wide(4, 100))] == [
         ("2 rails, shortest", [5, 5], [2, 2])

@@ -10,9 +10,9 @@ All lengths are millimetres unless they're called units (gridfinity units).
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
-from itertools import accumulate, combinations, pairwise
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+from itertools import combinations, pairwise
 
 from socket_washers.run_record import RunRecord
 from socket_washers.washer import Washer
@@ -27,8 +27,15 @@ LONGEST_RAIL = 8  # units; they come in every whole length from 1 to this
 RAIL_SHORTFALL = 0.5  # mm; every rail is this much shorter than its grid cells
 
 # How much to offer. These are choices, not measurements.
-MAX_RAILS = 4  # most rails to look for a good split over
-EXTRA_RAILS = 2  # how many more rails than necessary to show layouts for
+#
+# Layouts are shown for the fewest rails a set needs and up to EXTRA_RAILS more,
+# but never over MAX_RAILS, which keeps the table short and the cuts few enough
+# to try them all:
+#   needs 1 rail: try 1, 2, 3     needs 3: try 3, 4
+#   needs 2:      try 2, 3, 4     needs 4: try 4
+#   needs 5 or more: no choosing, just fill the longest rails in order
+MAX_RAILS = 4
+EXTRA_RAILS = 2
 MIN_SOCKETS = 3  # fewest sockets worth giving a rail of their own in a split
 
 # mm; far below anything printable. Stops float rounding in a sum of widths
@@ -57,10 +64,14 @@ class Rail:
         return rail_length(self.units) - _total_width(self.washers)
 
 
+# One way to divide a set over rails, front to back
+type Split = tuple[Rail, ...]
+
+
 @dataclass(frozen=True)
 class Layout:
     name: str
-    rails: tuple[Rail, ...]  # front to back
+    rails: Split
 
 
 def rail_length(units: int) -> float:
@@ -81,85 +92,131 @@ def _by_size(washers: Sequence[Washer]) -> list[Washer]:
     return sorted(washers, key=lambda w: w.size_mm)
 
 
-def layouts(washers: Sequence[Washer]) -> list[Layout]:
-    """The layouts worth showing, from the fewest rails up."""
-    ordered = _by_size(washers)
-    for w in ordered:
+def check_fits_a_rail(washers: Sequence[Washer]) -> None:
+    """A washer wider than the longest rail can't be mounted at all."""
+    for w in washers:
         if shortest_rail(w.width) is None:
             raise ValueError(
                 f"no rail plan: the {w.text} washer is {w.width:.1f} mm wide, longer "
                 f"than the longest rail ({rail_length(LONGEST_RAIL):g} mm)"
             )
-    filled = _fill_in_order(ordered)
+
+
+def layouts(washers: Sequence[Washer]) -> list[Layout]:
+    """The layouts worth showing, from the fewest rails up."""
+    check_fits_a_rail(washers)
+    ordered = _by_size(washers)
+    filled = _fill_longest_rails(ordered)
     fewest = len(filled)
     if fewest > MAX_RAILS:
         return [Layout(f"{fewest} rails, filled in order", filled)]
+    most = min(fewest + EXTRA_RAILS, MAX_RAILS)
     found = []
-    for count in range(fewest, min(fewest + EXTRA_RAILS, MAX_RAILS) + 1):
-        found += _best_splits(ordered, count, forced=count == fewest)
+    for rail_count in range(fewest, most + 1):
+        splits = list(_every_split(ordered, rail_count))
+        roomy = [s for s in splits if all(len(r.washers) >= MIN_SOCKETS for r in s)]
+        if roomy:
+            found += _best_layouts(roomy)
+        elif rail_count == fewest:
+            # It doesn't fit on fewer rails, so rails with few sockets will have to do
+            found += _best_layouts(splits)
     return found
 
 
-def _fill_in_order(ordered: list[Washer]) -> tuple[Rail, ...]:
-    """Fill each of the longest rails before starting the next, then swap each
-    for the shortest that still holds its washers. Uses the fewest rails."""
-    groups: list[list[Washer]] = [[]]
-    for w in ordered:
-        if shortest_rail(_total_width([*groups[-1], w])) is None:
-            groups.append([])
-        groups[-1].append(w)
-    return tuple(
-        Rail(shortest_rail(_total_width(g)) or LONGEST_RAIL, tuple(g)) for g in groups
-    )
+class _RailBuilder:
+    """A rail being filled, left to right."""
+
+    def __init__(self) -> None:
+        self._washers: list[Washer] = []
+        self._width = 0.0  # mm; total of the washers so far
+        self._units = 0  # the shortest rail that holds them
+
+    def has_room(self, washer: Washer) -> bool:
+        return self._units_with(washer) is not None
+
+    def add(self, washer: Washer) -> None:
+        units = self._units_with(washer)
+        if units is None:
+            raise ValueError(f"not enough room for washer {washer}")
+        self._washers.append(washer)
+        self._width += washer.width
+        self._units = units
+
+    def build(self) -> Rail:
+        return Rail(self._units, tuple(self._washers))
+
+    def _units_with(self, washer: Washer) -> int | None:
+        return shortest_rail(self._width + washer.width)
 
 
-def _best_splits(ordered: list[Washer], count: int, *, forced: bool) -> list[Layout]:
-    """The best shortest and equal-length layouts on this many rails. None if
-    every split leaves a rail with under MIN_SOCKETS, unless the split is forced
-    (the set doesn't fit on fewer rails)."""
-    # ends[i] is the width of the first i washers
-    ends = list(accumulate((w.width for w in ordered), initial=0.0))
-    splits: list[tuple[list[int], list[int]]] = []  # (cut points, units per rail)
-    for cuts in combinations(range(1, len(ordered)), count - 1):
-        bounds = [0, *cuts, len(ordered)]
-        units = [shortest_rail(ends[b] - ends[a]) for a, b in pairwise(bounds)]
-        fitting = [u for u in units if u is not None]
-        if len(fitting) == count:
-            splits.append((bounds, fitting))
-    roomy = [s for s in splits if all(b - a >= MIN_SOCKETS for a, b in pairwise(s[0]))]
-    if not roomy and not forced:
-        return []
-    candidates = roomy or splits
+def _fill_longest_rails(ordered: Sequence[Washer]) -> Split:
+    """Fill each 8-unit rail before starting the next, then cut each down to the
+    shortest rail that still holds its washers.
 
-    def rank(split: tuple[list[int], list[int]]) -> tuple[int, int, float, list[int]]:
-        """Lower is better: fewest units, then the smallest longest rail, then
-        the most even spare space, then more sockets on the front rails."""
-        bounds, units = split
-        spares = [
-            rail_length(u) - (ends[b] - ends[a])
-            for u, (a, b) in zip(units, pairwise(bounds), strict=True)
-        ]
-        unevenness = round(max(spares) - min(spares), 6)  # 6: hide float noise
-        return sum(units), max(units), unevenness, [-b for b in bounds]
+    This uses the fewest rails possible, so its length says how many rails a set
+    needs. It's also the layout itself for a set too big for MAX_RAILS.
+    """
+    rails = [_RailBuilder()]
+    for washer in ordered:
+        if not rails[-1].has_room(washer):
+            rails.append(_RailBuilder())
+        rails[-1].add(washer)
+    return tuple(r.build() for r in rails)
 
-    def layout(name: str, split: tuple[list[int], list[int]]) -> Layout:
-        bounds, units = split
-        return Layout(
-            name,
-            tuple(
-                Rail(u, tuple(ordered[a:b]))
-                for u, (a, b) in zip(units, pairwise(bounds), strict=True)
-            ),
-        )
 
-    shortest = min(candidates, key=rank)
-    if count == 1:
-        return [layout("Whole set together", shortest)]
-    equal = min(((b, [max(u)] * count) for b, u in candidates), key=rank)
-    found = [layout(f"{count} rails, shortest", shortest)]
-    if equal[1] != shortest[1]:
-        found.append(layout(f"{count} rails, equal", equal))
+def _every_split(ordered: Sequence[Washer], rail_count: int) -> Iterator[Split]:
+    """Every way to cut the line of washers into this many rails, each the
+    shortest that holds its washers. Skips cuts that leave a rail overfull.
+
+    Cuts go in the gaps between washers, numbered from 1. Cutting 7 washers at
+    gaps 3 and 6 makes three rails, holding washers[0:3], [3:6] and [6:7]:
+
+        8 | 10 | 12 | 13 | 14 | 17 | 19
+          1    2    3    4    5    6
+    """
+    gaps = range(1, len(ordered))
+    for cuts in combinations(gaps, rail_count - 1):
+        edges = [0, *cuts, len(ordered)]
+        rails = [_rail_for(ordered[start:end]) for start, end in pairwise(edges)]
+        split = tuple(r for r in rails if r is not None)
+        if len(split) == rail_count:  # every group fits on a rail
+            yield split
+
+
+def _rail_for(washers: Sequence[Washer]) -> Rail | None:
+    """The shortest rail that holds these washers, if there is one."""
+    units = shortest_rail(_total_width(washers))
+    return None if units is None else Rail(units, tuple(washers))
+
+
+def _best_layouts(splits: Sequence[Split]) -> list[Layout]:
+    """The best split as it is, and the best with every rail the same length.
+    The splits all have the same number of rails."""
+    shortest = min(splits, key=_rank)
+    rail_count = len(shortest)
+    if rail_count == 1:
+        return [Layout("Whole set together", shortest)]
+    found = [Layout(f"{rail_count} rails, shortest", shortest)]
+    equal = min((_equal_lengths(s) for s in splits), key=_rank)
+    if [r.units for r in equal] != [r.units for r in shortest]:
+        found.append(Layout(f"{rail_count} rails, equal", equal))
     return found
+
+
+def _equal_lengths(split: Split) -> Split:
+    """The same split with every rail as long as its longest."""
+    longest = max(r.units for r in split)
+    return tuple(replace(r, units=longest) for r in split)
+
+
+def _rank(split: Split) -> tuple[int, int, float, list[int]]:
+    """Sort key, best first: fewest units, then the smallest longest rail, then
+    the most even spare space, then more sockets on the front rails."""
+    units = [r.units for r in split]
+    spares = [r.spare for r in split]
+    unevenness = round(max(spares) - min(spares), 6)  # 6 places: hide float noise
+    front_first = [-len(r.washers) for r in split]
+    return sum(units), max(units), unevenness, front_first
 
 
 def rail_plan(record: RunRecord) -> str:

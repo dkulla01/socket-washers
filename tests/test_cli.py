@@ -260,7 +260,9 @@ def test_plan_for_missing_folder(tmp_path, capsys):
 def test_unmountable_socket_stops_before_rendering(tmp_path, stub, capsys):
     calls, _ = stub
     sizes = ["--metric", "10", "1000", "--name", "r"]
-    assert run(tmp_path, *sizes, "--add-rail-plan") == 1
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, *sizes, "--add-rail-plan")
+    assert e.value.code == 2
     assert "1000" in capsys.readouterr().err
     assert calls == []
     assert not (tmp_path / "r").exists()
