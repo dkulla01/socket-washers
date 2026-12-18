@@ -108,7 +108,7 @@ def _washers(args: argparse.Namespace) -> list[Washer]:
         size = parse(text)
         sizes.setdefault(size.text, size)
     return [
-        Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type))
+        Washer(s.text, s.mm, dims.washer_width(args.drive, s.mm, args.socket_type))
         for s in sizes.values()
     ]
 
