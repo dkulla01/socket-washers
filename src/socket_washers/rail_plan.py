@@ -62,11 +62,12 @@ NUT_SIZES = {
 class Rail:
     units: int
     washers: tuple[Washer, ...]  # left to right
+    width: float  # mm; total of the washers, so it's only added up once
 
     @property
     def spare(self) -> float:
         """Length left over, in mm."""
-        return rail_length(self.units) - _total_width(self.washers)
+        return rail_length(self.units) - self.width
 
 
 # One way to divide a set over rails, front to back
@@ -165,7 +166,7 @@ class _RailBuilder:
         self._units = units
 
     def build(self) -> Rail:
-        return Rail(self._units, tuple(self._washers))
+        return Rail(self._units, tuple(self._washers), self._width)
 
 
 def _fill_longest_rails(ordered: Sequence[Washer]) -> Split:
@@ -204,8 +205,9 @@ def _every_split(ordered: Sequence[Washer], rail_count: int) -> Iterator[Split]:
 
 def _rail_for(washers: Sequence[Washer]) -> Rail | None:
     """The shortest rail that holds these washers, if there is one."""
-    units = shortest_rail(_total_width(washers))
-    return None if units is None else Rail(units, tuple(washers))
+    width = _total_width(washers)
+    units = shortest_rail(width)
+    return None if units is None else Rail(units, tuple(washers), width)
 
 
 def _best_layouts(splits: Sequence[Split]) -> list[Layout]:
