@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +20,8 @@ from socket_washers.output import (
     run_tag,
     washer_file_name,
 )
+from socket_washers.rail_plan import PLAN_FILE, check_fits_a_rail, rail_plan
+from socket_washers.run_record import RunRecord, read_record, write_record
 from socket_washers.sizes import parse_metric, parse_sae
 from socket_washers.threemf import SUPPORT_SETTINGS, Object3mf, Part, write_prusa_3mf
 from socket_washers.washer import Washer
@@ -40,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Make TrackTwist socket washers with raised labels and "
         "break-away feet: one PrusaSlicer 3MF per washer, in a new folder per run.",
     )
-    what = p.add_mutually_exclusive_group(required=True)
+    what = p.add_mutually_exclusive_group()
     what.add_argument(
         "--metric",
         nargs="+",
@@ -96,10 +99,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--name",
         help="name of this run's folder (default: date, time and what was made)",
     )
+    p.add_argument(
+        "--add-rail-plan",
+        nargs="?",
+        const=True,  # given without a folder: plan the washers being made
+        type=Path,
+        metavar="DIR",
+        help=f"also write {PLAN_FILE}: what else to print and which rails to use. "
+        "With DIR, and no sizes, add it to that finished run instead",
+    )
     return p
 
 
-def _washers(args: argparse.Namespace) -> list[Washer]:
+def _washers(args: argparse.Namespace) -> tuple[Washer, ...]:
     """One washer per distinct size, in the order given. Sizes count as the same
     when their labels match (1-1/16 and "1 1/16" are one washer)."""
     parse = parse_metric if args.metric else parse_sae
@@ -107,10 +119,10 @@ def _washers(args: argparse.Namespace) -> list[Washer]:
     for text in args.metric or args.sae:
         size = parse(text)
         sizes.setdefault(size.text, size)
-    return [
-        Washer(s.text, dims.washer_width(args.drive, s.mm, args.socket_type))
+    return tuple(
+        Washer(s.text, s.mm, dims.washer_width(args.drive, s.mm, args.socket_type))
         for s in sizes.values()
-    ]
+    )
 
 
 def _run_dir(args: argparse.Namespace) -> Path:
@@ -124,29 +136,77 @@ def _run_dir(args: argparse.Namespace) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    has_sizes = bool(args.metric or args.sae)
+    has_finished_run = isinstance(args.add_rail_plan, Path)
+    if has_sizes and has_finished_run:
+        parser.error(
+            "--add-rail-plan DIR plans a finished run; leave out DIR to plan "
+            "the sizes given here, or leave out the sizes"
+        )
+    if not has_sizes and not has_finished_run:
+        parser.error(
+            "give socket sizes with --metric or --sae, or a finished run's folder "
+            "with --add-rail-plan DIR"
+        )
     try:
-        dims.check_socket_type(args.drive, args.socket_type)
-        if args.name is not None:
-            check_run_name(args.name)
-        washers = _washers(args)
-    except ValueError as e:
-        parser.error(str(e))
-    run_dir = _run_dir(args)
-    try:
-        if run_dir.exists():
-            raise ValueError(
-                f"{run_dir} already exists; pick another --name to keep both runs"
-            )
-        meshes = _render(args, washers)
-        _write(args, run_dir, washers, meshes)
+        if has_finished_run:
+            run_dir = args.add_rail_plan
+            print(f"wrote {_write_plan(run_dir, read_record(run_dir))}")
+        else:
+            _make_run(args, _requested_record(parser, args))
     except (openscad.OpenScadError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
 
 
+def _requested_record(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> RunRecord:
+    """What the command line asks for. Anything wrong with it is a usage error,
+    which exits here, before any rendering."""
+    try:
+        dims.check_socket_type(args.drive, args.socket_type)
+        if args.name is not None:
+            check_run_name(args.name)
+        record = RunRecord(args.drive, args.socket_type, _washers(args))
+        if args.add_rail_plan:
+            check_fits_a_rail(record.washers)
+    except ValueError as e:
+        parser.error(str(e))
+    return record
+
+
+def _make_run(args: argparse.Namespace, record: RunRecord) -> None:
+    """Render the washers and write them, and the rail plan if asked for, to a
+    new folder."""
+    run_dir = _run_dir(args)
+    if run_dir.exists():
+        raise ValueError(
+            f"{run_dir} already exists; pick another --name to keep both runs"
+        )
+    meshes = _render(args, record.washers)
+    _write(args, run_dir, record, meshes)
+    if args.add_rail_plan:
+        print(f"  {_write_plan(run_dir, record).name}")
+
+
+def _write_plan(run_dir: Path, record: RunRecord) -> Path:
+    """Never replaces a plan that's already there: it may have notes in it."""
+    plan = rail_plan(record)
+    path = run_dir / PLAN_FILE
+    try:
+        with path.open("x", encoding="utf-8") as f:
+            f.write(plan)
+    except FileExistsError:
+        raise ValueError(
+            f"{path} already exists; delete or rename it to make a new one"
+        ) from None
+    return path
+
+
 def _render(
-    args: argparse.Namespace, washers: list[Washer]
+    args: argparse.Namespace, washers: Sequence[Washer]
 ) -> list[openscad.WasherMesh]:
     """Render each washer, in parallel."""
     font = find_font(args.font, Path.cwd() / "fonts")
@@ -169,14 +229,15 @@ def _render(
 def _write(
     args: argparse.Namespace,
     run_dir: Path,
-    washers: list[Washer],
+    record: RunRecord,
     meshes: list[openscad.WasherMesh],
 ) -> None:
-    """One 3MF per washer, each one object made of its body, text and feet. The
-    run folder is created only now, so a failed render leaves nothing behind."""
+    """One 3MF per washer, each one object made of its body, text and feet, and
+    the run's record. The run folder is created only now, so a failed render
+    leaves nothing behind."""
     run_dir.mkdir(parents=True, exist_ok=False)
     print(f"wrote {run_dir}/")
-    for washer, mesh in zip(washers, meshes, strict=True):
+    for washer, mesh in zip(record.washers, meshes, strict=True):
         name = f"washer {washer.text}"
         parts = [
             Part(name, mesh.body, args.body_filament),
@@ -186,6 +247,7 @@ def _write(
         path = run_dir / washer_file_name(washer.text)
         write_prusa_3mf(path, [Object3mf(name, parts)])
         print(f"  {path.name}")
+    print(f"  {write_record(run_dir, record).name}")
 
 
 if __name__ == "__main__":

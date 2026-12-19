@@ -7,7 +7,10 @@ import trimesh
 
 from conftest import needs_openscad
 from socket_washers import cli, openscad
+from socket_washers.dims import SocketType
 from socket_washers.openscad import OpenScadError, WasherMesh
+from socket_washers.rail_plan import PLAN_FILE
+from socket_washers.run_record import RUN_FILE, read_record
 from socket_washers.threemf import SUPPORT_SETTINGS
 
 
@@ -65,7 +68,11 @@ def test_bad_size_rejected(tmp_path, stub):
 def test_one_file_per_washer(tmp_path, stub):
     _, written = stub
     assert run(tmp_path, "--sae", "7/16", "1 1/16", "--name", "run") == 0
-    assert sorted(os.listdir(tmp_path / "run")) == ["1-1-16.3mf", "7-16.3mf"]
+    assert sorted(os.listdir(tmp_path / "run")) == [
+        "1-1-16.3mf",
+        "7-16.3mf",
+        "run.json",
+    ]
     assert [o.name for o in written["7-16.3mf"]] == ["washer 7/16"]
     assert [o.name for o in written["1-1-16.3mf"]] == ["washer 1 1/16"]
 
@@ -94,11 +101,19 @@ def test_duplicates_render_and_write_once(tmp_path, stub):
     calls, _ = stub
     assert run(tmp_path, "--metric", "10", "10", "12", "--name", "m") == 0
     assert sorted(calls) == ["10", "12"]  # rendered in parallel, any order
-    assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf"]
+    assert sorted(os.listdir(tmp_path / "m")) == ["10.3mf", "12.3mf", "run.json"]
     calls.clear()
     assert run(tmp_path, "--sae", "1-1/16", "1 1/16", "--name", "s") == 0
     assert calls == ["1 1/16"]
-    assert os.listdir(tmp_path / "s") == ["1-1-16.3mf"]
+    assert sorted(os.listdir(tmp_path / "s")) == ["1-1-16.3mf", "run.json"]
+
+
+def test_every_run_is_recorded(tmp_path, stub):
+    args = ["--sae", "1/2", "--drive", "1/2", "--impact", "--name", "r"]
+    assert run(tmp_path, *args) == 0
+    record = read_record(tmp_path / "r")
+    assert (record.drive, record.socket_type) == ("1/2", SocketType.IMPACT)
+    assert [(w.text, w.size_mm) for w in record.washers] == [("1/2", 12.7)]
 
 
 @pytest.mark.parametrize(
@@ -176,12 +191,90 @@ def test_output_is_a_file_is_an_error(tmp_path, stub, capsys):
     assert "error:" in capsys.readouterr().err
 
 
+def test_no_plan_by_default(tmp_path, stub):
+    assert run(tmp_path, "--metric", "10", "12", "--name", "r") == 0
+    assert not (tmp_path / "r" / PLAN_FILE).exists()
+
+
+def test_plan_with_a_run(tmp_path, stub):
+    args = ["--metric", "10", "12", "--add-rail-plan", "--name", "r"]
+    assert run(tmp_path, *args) == 0
+    assert "2 rail nuts" in (tmp_path / "r" / PLAN_FILE).read_text(encoding="utf-8")
+
+
+def test_plan_for_a_finished_run(tmp_path, stub, monkeypatch):
+    calls, _ = stub
+    sizes = ["--metric", "12", "10", "22"]
+    assert run(tmp_path, *sizes, "--name", "a", "--add-rail-plan") == 0
+    assert run(tmp_path, *sizes, "--name", "b") == 0
+    calls.clear()
+
+    def unavailable(*args):
+        raise AssertionError("a finished run needs no OpenSCAD or font")
+
+    monkeypatch.setattr(openscad, "find_openscad", unavailable)
+    monkeypatch.setattr(cli, "find_font", unavailable)
+    assert cli.main(["--add-rail-plan", str(tmp_path / "b")]) == 0
+    assert calls == []
+    plans = [(tmp_path / name / PLAN_FILE).read_bytes() for name in ("a", "b")]
+    assert plans[0] == plans[1]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--metric", "10", "--add-rail-plan", "some-folder"],  # which one to plan?
+        ["--add-rail-plan"],  # nothing to plan
+        [],
+    ],
+)
+def test_plan_usage_errors(tmp_path, stub, args):
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, *args)
+    assert e.value.code == 2
+
+
+def test_existing_plan_is_kept(tmp_path, stub, capsys):
+    run(tmp_path, "--metric", "10", "--name", "r")
+    plan = tmp_path / "r" / PLAN_FILE
+    plan.write_text("my notes", encoding="utf-8")
+    assert cli.main(["--add-rail-plan", str(tmp_path / "r")]) == 1
+    assert "delete or rename" in capsys.readouterr().err
+    assert plan.read_text(encoding="utf-8") == "my notes"
+
+
+def test_plan_for_folder_without_a_record(tmp_path, capsys):
+    assert cli.main(["--add-rail-plan", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and RUN_FILE in err and "Traceback" not in err
+    assert os.listdir(tmp_path) == []
+
+
+def test_plan_for_missing_folder(tmp_path, capsys):
+    assert cli.main(["--add-rail-plan", str(tmp_path / "nope")]) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and "nope" in err and "Traceback" not in err
+    assert os.listdir(tmp_path) == []
+
+
+def test_unmountable_socket_stops_before_rendering(tmp_path, stub, capsys):
+    calls, _ = stub
+    sizes = ["--metric", "10", "1000", "--name", "r"]
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, *sizes, "--add-rail-plan")
+    assert e.value.code == 2
+    assert "1000" in capsys.readouterr().err
+    assert calls == []
+    assert not (tmp_path / "r").exists()
+    assert run(tmp_path, *sizes) == 0  # fine when there's no plan to make
+
+
 @needs_openscad
 def test_end_to_end_small(tmp_path):
     assert cli.main(["--metric", "10", "22", "--name", "e2e", "-o", str(tmp_path)]) == 0
     files = sorted((tmp_path / "e2e").iterdir())
-    assert [f.name for f in files] == ["10.3mf", "22.3mf"]
-    for f in files:
+    assert [f.name for f in files] == ["10.3mf", "22.3mf", "run.json"]
+    for f in files[:2]:
         scene = trimesh.load_scene(f)
         assert len(scene.geometry) == 1
         (_, _, z0), (_, _, z1) = scene.bounds

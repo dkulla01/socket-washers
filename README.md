@@ -39,13 +39,15 @@ uv run socket-washers --metric 8 10 12 13 14 17 19
 uv run socket-washers --sae 3/8 7/16 1/2 9/16 1-1/16
 uv run socket-washers --sae 1/4 5/16 --drive 1/4
 uv run socket-washers --metric 10 13 22 --impact --name impact-set
+uv run socket-washers --metric 8 10 12 13 --add-rail-plan
+uv run socket-washers --add-rail-plan out/impact-set
 ```
 
 Each run writes into a new folder under `out/`: `--name` if you give one,
 otherwise the date, time and what was made, such as
 `out/2026-12-16-0905-metric-3-8-drive/`. Inside there's one file per washer,
-named after its label: `10.3mf`, `7-16.3mf`, `1-1-16.3mf`. A run never writes
-into an existing folder.
+named after its label: `10.3mf`, `7-16.3mf`, `1-1-16.3mf`, plus `run.json`, a record
+of what was made. A run never writes into an existing folder.
 
 | Option | Default | |
 |---|---|---|
@@ -54,7 +56,24 @@ into an existing folder.
 | `--impact` | off | wider washers for impact sockets (3/8" and 1/2" only) |
 | `--body-filament N`, `--text-filament N` | 1, 2 | filament numbers for the washer (and its feet) and for the text |
 | `--name NAME` | date, time and what was made | this run's folder under `-o` |
+| `--add-rail-plan [DIR]` | off | also write a [rail plan](#rail-plan); with `DIR` and no sizes, add one to a finished run |
 | `--font PATH`, `--openscad PATH`, `-o DIR` | | `-o` is the parent of the run folders (default `out`) |
+
+### Rail plan
+
+`--add-rail-plan` writes `rail-plan.md` next to the washers. It says how many
+rail nuts and socket holders to print, how wide the set is in millimetres and
+gridfinity units, and which rails to mount it on: the whole set on one rail if it
+fits, then splits over a few more rails, with the space left on each. Sockets are
+laid out smallest to largest, left to right and front to back. An extra rail is
+only suggested if every rail gets at least 6 sockets. A set too long for one rail
+is split anyway, with at least 3 sockets and 3 units on each if possible.
+
+Leave the flag out when you're only replacing a few washers. To add a plan later,
+give the run's folder instead of sizes: `--add-rail-plan out/impact-set`. That
+reads the folder's `run.json` and renders nothing, so it doesn't work on folders
+made before runs had a `run.json`. An existing `rail-plan.md` is never
+overwritten.
 
 ### Font
 
