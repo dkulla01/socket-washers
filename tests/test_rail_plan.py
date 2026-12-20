@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 import pytest
 
 from socket_washers.dims import SocketType, washer_width
@@ -28,9 +30,15 @@ def _record(washers: list[Washer], drive: str = "3/8") -> RunRecord:
     return RunRecord(drive, SocketType.STANDARD, tuple(washers))
 
 
-def _shape(layout: Layout) -> tuple[int, list[int]]:
-    """A layout's rail length in units, and the sockets on each rail."""
-    return layout.rail.units, [len(row) for row in layout.rows]
+class Shape(NamedTuple):
+    """The parts of a layout worth comparing in a test."""
+
+    rail_units: int  # length of every rail
+    socket_counts: list[int]  # how many sockets on each rail, front to back
+
+
+def _shape(layout: Layout) -> Shape:
+    return Shape(layout.rail.units, [len(row) for row in layout.rows])
 
 
 @pytest.mark.parametrize(
@@ -48,13 +56,13 @@ def _shape(layout: Layout) -> tuple[int, list[int]]:
 )
 def test_fill_rails(count: int, width: float, units: int, sockets: list[int]):
     layout = fill_rails(_wide(count, width), Rail(units))
-    assert _shape(layout) == (units, sockets)
+    assert _shape(layout) == Shape(units, sockets)
 
 
 def test_small_set_gets_one_layout():
     """Splitting 7 sockets would leave 2 on one of the rails."""
     found = layouts(_metric(*EXAMPLE))
-    assert [_shape(x) for x in found] == [(5, [7])]
+    assert [_shape(x) for x in found] == [Shape(5, [7])]
     labels = [w.text for w in found[0].rows[0]]
     assert labels == ["8", "10", "12", "13", "14", "17", "19"]
 
@@ -63,15 +71,15 @@ def test_shortest_length_for_each_rail_count():
     """5 and 6 units also need two rails, so only 4 is shown. 3 units would
     leave 2 sockets on the last rail, and 1 unit would give every socket its own."""
     assert [_shape(x) for x in layouts(_metric(*LONGER))] == [
-        (7, [12]),
-        (4, [7, 5]),
-        (2, [3, 3, 3, 3]),
+        Shape(7, [12]),
+        Shape(4, [7, 5]),
+        Shape(2, [3, 3, 3, 3]),
     ]
 
 
 def test_fewest_rails_always_shown():
     """Two sockets to a rail at best, but there has to be some answer."""
-    assert [_shape(x) for x in layouts(_wide(4, 100))] == [(5, [2, 2])]
+    assert [_shape(x) for x in layouts(_wide(4, 100))] == [Shape(5, [2, 2])]
 
 
 def test_washer_longer_than_any_rail():
