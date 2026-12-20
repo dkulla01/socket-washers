@@ -63,11 +63,18 @@ of what was made. A run never writes into an existing folder.
 
 `--add-rail-plan` writes `rail-plan.md` next to the washers. It says how many
 rail nuts and socket holders to print, how wide the set is in millimetres and
-gridfinity units, and which rails to mount it on: the whole set on one rail if it
-fits, then splits over a few more rails, with the space left on each. Sockets are
-laid out smallest to largest, left to right and front to back. An extra rail is
-only suggested if every rail gets at least 6 sockets. A set too long for one rail
-is split anyway, with at least 3 sockets and 3 units on each if possible.
+gridfinity units, and how many rails of which length hold it. For metric 8 to 19:
+
+| Rails needed | Rail length (units) | Sockets (front to back) |
+|---|---|---|
+| 1 | 7 | 8–19 |
+| 2 | 4 | 8–14 / 15–19 |
+| 4 | 2 | 8–10 / 11–13 / 14–16 / 17–19 |
+
+Sockets go smallest to largest, filling each rail before starting the next. Only
+the shortest length is shown for each number of rails: 5- and 6-unit rails also
+take two here. Rows that leave fewer than 3 sockets on a rail are left out, except
+the one with the fewest rails.
 
 Leave the flag out when you're only replacing a few washers. To add a plan later,
 give the run's folder instead of sizes: `--add-rail-plan out/impact-set`. That
