@@ -1,7 +1,7 @@
 import pytest
 
 from socket_washers.dims import SocketType, washer_width
-from socket_washers.rail_plan import Layout, fill_rails, layouts, rail_plan
+from socket_washers.rail_plan import Layout, Rail, fill_rails, layouts, rail_plan
 from socket_washers.run_record import RunRecord
 from socket_washers.washer import Washer
 
@@ -30,7 +30,7 @@ def _record(washers: list[Washer], drive: str = "3/8") -> RunRecord:
 
 def _shape(layout: Layout) -> tuple[int, list[int]]:
     """A layout's rail length in units, and the sockets on each rail."""
-    return layout.units, [len(rail) for rail in layout.rails]
+    return layout.rail.units, [len(row) for row in layout.rows]
 
 
 @pytest.mark.parametrize(
@@ -47,14 +47,15 @@ def _shape(layout: Layout) -> tuple[int, list[int]]:
     ],
 )
 def test_fill_rails(count: int, width: float, units: int, sockets: list[int]):
-    assert _shape(fill_rails(_wide(count, width), units)) == (units, sockets)
+    layout = fill_rails(_wide(count, width), Rail(units))
+    assert _shape(layout) == (units, sockets)
 
 
 def test_small_set_gets_one_layout():
     """Splitting 7 sockets would leave 2 on one of the rails."""
     found = layouts(_metric(*EXAMPLE))
     assert [_shape(x) for x in found] == [(5, [7])]
-    labels = [w.text for w in found[0].rails[0]]
+    labels = [w.text for w in found[0].rows[0]]
     assert labels == ["8", "10", "12", "13", "14", "17", "19"]
 
 

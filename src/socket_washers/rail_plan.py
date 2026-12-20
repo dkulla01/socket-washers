@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 
 from socket_washers.run_record import RunRecord
 from socket_washers.washer import Washer
@@ -18,10 +19,8 @@ PLAN_FILE = "rail-plan.md"  # its name in the run's folder
 
 GRIDFINITY_UNIT = 42.0  # mm; the gridfinity grid pitch
 
-# The rails published with the TrackTwist model (tracktwist-rail-for-all-sizes-
-# 1x1.stl to 1x8.stl), measured from those STLs.
-LONGEST_RAIL = 8  # units; they come in every whole length from 1 to this
-RAIL_SHORTFALL = 0.5  # mm; every rail is this much shorter than its grid cells
+# mm; every rail is this much shorter than its grid cells. Measured from the STLs.
+RAIL_SHORTFALL = 0.5
 
 # A choice, not a measurement: layouts that leave any rail with fewer sockets
 # than this aren't worth showing, unless it's the layout with the fewest rails.
@@ -42,72 +41,92 @@ NUT_SIZES = {
 }
 
 
+class Rail(Enum):
+    """The rails published with the TrackTwist model, shortest first. Each value
+    is the length in units, as in tracktwist-rail-for-all-sizes-1x4.stl."""
+
+    UNITS_1 = 1
+    UNITS_2 = 2
+    UNITS_3 = 3
+    UNITS_4 = 4
+    UNITS_5 = 5
+    UNITS_6 = 6
+    UNITS_7 = 7
+    UNITS_8 = 8
+
+    @property
+    def units(self) -> int:
+        return self.value
+
+    @property
+    def length(self) -> float:
+        """Usable length in mm."""
+        return GRIDFINITY_UNIT * self.units - RAIL_SHORTFALL
+
+    def fits(self, width: float) -> bool:
+        """Whether washers this wide in total fit on one of this rail."""
+        return width <= self.length + TOLERANCE
+
+
+LONGEST_RAIL = Rail.UNITS_8
+
 # The washers on one rail, left to right
-type Rail = tuple[Washer, ...]
+type WasherRow = tuple[Washer, ...]
 
 
 @dataclass(frozen=True)
 class Layout:
-    """A set laid out on rails that are all the same length."""
+    """A set laid out on identical rails, one row of washers on each."""
 
-    units: int  # length of every rail
-    rails: tuple[Rail, ...]  # front to back
-
-
-def rail_length(units: int) -> float:
-    return GRIDFINITY_UNIT * units - RAIL_SHORTFALL
-
-
-def _fits(width: float, units: int) -> bool:
-    """Whether a rail this many units long holds this width."""
-    return width <= rail_length(units) + TOLERANCE
+    rail: Rail  # which rail to print, one for each row
+    rows: tuple[WasherRow, ...]  # front to back
 
 
 def check_fits_a_rail(washers: Sequence[Washer]) -> None:
     """A washer wider than the longest rail can't be mounted at all."""
     for w in washers:
-        if not _fits(w.width, LONGEST_RAIL):
+        if not LONGEST_RAIL.fits(w.width):
             raise ValueError(
                 f"no rail plan: the {w.text} washer is {w.width:.1f} mm wide, longer "
-                f"than the longest rail ({rail_length(LONGEST_RAIL):g} mm)"
+                f"than the longest rail ({LONGEST_RAIL.length:g} mm)"
             )
 
 
-def fill_rails(washers: Sequence[Washer], units: int) -> Layout:
-    """Put the washers, in the order given, on as few rails of this length as
-    will hold them. Every washer must fit on a rail of this length.
+def fill_rails(washers: Sequence[Washer], rail: Rail) -> Layout:
+    """Put the washers, in the order given, on as few of this rail as
+    will hold them. Every washer must fit on one.
 
     Dividing the total width by the rail length isn't enough: a washer can't
     straddle two rails, so there's usually some room left at the end of each.
     """
-    rails: list[Rail] = []
-    current: list[Washer] = []
-    used = 0.0  # mm; total width of the washers on the current rail
+    rows: list[WasherRow] = []
+    current_row: list[Washer] = []
+    used_rail_length = 0.0  # mm; total width of the washers on the current rail
     for washer in washers:
-        if current and not _fits(used + washer.width, units):
-            rails.append(tuple(current))
-            current = []
-            used = 0.0
-        current.append(washer)
-        used += washer.width
-    rails.append(tuple(current))
-    return Layout(units, tuple(rails))
+        if current_row and not rail.fits(used_rail_length + washer.width):
+            rows.append(tuple(current_row))
+            current_row = []
+            used_rail_length = 0.0
+        current_row.append(washer)
+        used_rail_length += washer.width
+    rows.append(tuple(current_row))
+    return Layout(rail, tuple(rows))
 
 
 def layouts(washers: Sequence[Washer]) -> list[Layout]:
     """The layouts worth showing, fewest rails first."""
     check_fits_a_rail(washers)
     ordered = _by_size(washers)
-    widest = max(w.width for w in washers)
+    widest_washer = max(w.width for w in washers)
 
-    # Several lengths can need the same number of rails. Going from longest to
+    # Several sizes can need the same number of rails. Going from longest to
     # shortest, each replaces the one before, which leaves the shortest. That's
     # also the least lopsided, having the least room to overfill the front rails.
     by_rail_count: dict[int, Layout] = {}
-    for units in range(LONGEST_RAIL, 0, -1):
-        if _fits(widest, units):
-            layout = fill_rails(ordered, units)
-            by_rail_count[len(layout.rails)] = layout
+    for rail in reversed(Rail):
+        if rail.fits(widest_washer):
+            layout = fill_rails(ordered, rail)
+            by_rail_count[len(layout.rows)] = layout
 
     fewest_rails, *others = by_rail_count.values()
     return [fewest_rails, *(x for x in others if not _has_nearly_empty_rail(x))]
@@ -118,7 +137,7 @@ def _by_size(washers: Sequence[Washer]) -> list[Washer]:
 
 
 def _has_nearly_empty_rail(layout: Layout) -> bool:
-    return any(len(rail) < MIN_SOCKETS for rail in layout.rails)
+    return any(len(row) < MIN_SOCKETS for row in layout.rows)
 
 
 def rail_plan(record: RunRecord) -> str:
@@ -128,10 +147,10 @@ def rail_plan(record: RunRecord) -> str:
     s = "" if count == 1 else "s"
     width = sum(w.width for w in ordered)
     found = layouts(ordered)
-    if len(found[0].rails) == 1:
-        fit = f"fits on one {found[0].units}-unit rail"
+    if len(found[0].rows) == 1:
+        fit = f"fits on one {found[0].rail.units}-unit rail"
     else:
-        fit = f"too long for one rail ({LONGEST_RAIL} units at most)"
+        fit = f"too long for one rail ({LONGEST_RAIL.units} units at most)"
     lines = [
         "# Rail plan",
         "",
@@ -153,8 +172,8 @@ def rail_plan(record: RunRecord) -> str:
 
 
 def _layout_row(layout: Layout) -> str:
-    sockets = " / ".join(_socket_range(rail) for rail in layout.rails)
-    return f"| {len(layout.rails)} | {layout.units} | {sockets} |"
+    sockets = " / ".join(_socket_range(row) for row in layout.rows)
+    return f"| {len(layout.rows)} | {layout.rail.units} | {sockets} |"
 
 
 def _socket_range(washers: Sequence[Washer]) -> str:
