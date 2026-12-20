@@ -45,13 +45,12 @@ def _shape(layout: Layout) -> Shape:
     "count, width, units, sockets",
     [
         (1, 41.5, 1, [1]),  # exactly a 1-unit rail
-        (2, 83.75, 4, [2]),  # exactly a 4-unit rail: 167.5, not 4 * 42
-        (2, 83.8, 4, [1, 1]),  # just over
-        (10, 33.55, 8, [10]),  # exactly the longest rail
-        (3, 83.5 / 3 + 1e-9, 2, [3]),  # float noise doesn't add a rail
-        # 240 mm is under two 3-unit rails (251), but only two fit on each
-        (4, 60, 3, [2, 2]),
-        (5, 50, 3, [2, 2, 1]),
+        (5, 33.5, 4, [5]),  # exactly a 4-unit rail: 167.5, not 4 * 42
+        (5, 33.6, 4, [4, 1]),  # just over
+        # Exactly the longest rail, 335.5, though the floats add up to a hair more
+        (10, 33.55, 8, [10]),
+        # 245 mm is less than two 3-unit rails (251), but only three fit on each
+        (7, 35, 3, [3, 3, 1]),
     ],
 )
 def test_fill_rails(count: int, width: float, units: int, sockets: list[int]):
@@ -78,8 +77,10 @@ def test_shortest_length_for_each_rail_count():
 
 
 def test_fewest_rails_always_shown():
-    """Two sockets to a rail at best, but there has to be some answer."""
-    assert [_shape(x) for x in layouts(_wide(4, 100))] == [Shape(5, [2, 2])]
+    """26 big sockets need five rails, which leaves 2 on the last one. That's
+    normally too few, but there has to be some answer."""
+    found = layouts(_wide(26, 48))
+    assert _shape(found[0]) == Shape(7, [6, 6, 6, 6, 2])
 
 
 def test_washer_longer_than_any_rail():
@@ -111,7 +112,7 @@ def test_one_quarter_drive_socket():
 
 
 def test_too_long_for_one_rail():
-    text = rail_plan(_record(_wide(4, 100)))
+    text = rail_plan(_record(_wide(10, 40)))
     assert (
         "**Total width:** 400.0 mm = 9.52 gridfinity units, "
         "too long for one rail (8 units at most)"
